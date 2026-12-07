@@ -1,54 +1,294 @@
 # TripSplit 🧭
-Collaborative group trip planner with multi-stop routes, live expense tracking and minimum-payment settlement.
-Built for GDG IIT Patna × Hack2Skill (Prompt Wars).
 
-**Live demo:** _https://tripsplit-2lli.onrender.com/_ (open code `DEMO01` for the pre-filled Rajasthan trip) · **Repo:** _https://github.com/cy4roo/TripSplit.git_
+**Plan together. Split fairly.**
 
-# Demo for evaluators: 
-open the site, enter join code _DEMO01_ in "Join with a code" to view a pre-filled Rajasthan trip (4 members, a late joiner, fixed costs and expenses). To test *admin features* such as marking someone left, closing the trip or overriding the late-joiner rule, create your own trip, since you become its admin
+TripSplit is a collaborative group trip planner that brings multi-stop itinerary planning, shared expense tracking, member management and settlement calculations into one place. Instead of coordinating routes in one chat and expenses in several spreadsheets, a group can organise its trip and keep track of shared costs from a single web application.
 
-## Features (core)
-- Create a trip (name, origin, destination, dates, currency); invite by link or 6-char join code
-- Roles: **Admin** (manages members, closes trip, can override the late-joiner rule) and **Member**
-- Join any time (join date recorded); admin can mark someone *left* from a date, or re-activate them
-- Route: origin, destination and unlimited stops; add (also in the middle), edit, delete, reorder; per-leg travel mode (car/cab, bus, train, flight, bike, walk); arrival/departure, stay duration, notes
-- Expenses: title, amount, category, date, one payer, equal or exact split, pre-booked/fixed costs
-- Live per-person balances; everyone sees the same data (auto-refresh every 4 s)
-- Closing the trip shows total, per-person spend, category chart, day-wise chart, paid vs consumed, and the settlement plan
+<p align="center">
+  <a href="https://tripsplit-2lli.onrender.com/"><strong>Live Demo</strong></a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/cy4roo/TripSplit"><strong>GitHub Repository</strong></a>
+</p>
 
-## Extra features
-- Pre-filled demo trip (`DEMO01`) mirroring the problem statement scenario
-- Read-only viewing via link before joining
-- Live settlement preview while the trip is still open
-- Re-open a closed trip, delete expenses (creator/admin), dark mode
-- Zero external APIs, so nothing can fail from rate limits
+> **Project:** GDG IIT Patna × Hack2Skill — TripSplit problem statement  
+> **Deployment:** Render  
+> **Status:** Working project; see [Current limitations](#current-limitations) for functionality that is not yet implemented or has known constraints.
 
-## Tech stack
-Node.js + Express, MONGODB database, vanilla JS/HTML/CSS (no build step, no CDN).
+---
 
-## 
-Env vars: `PORT`, `DATA_FILE`, `MONGODB_URI` (see `.env.example`). No secrets or API keys are used.
+## Contents
 
-## How the logic works (all deterministic code, no LLM)
-- **Money** is stored as integer minor units (paise/cents). Equal split = `floor(amount/n)` each, and the leftover units go 1 each to the first people, so shares always sum exactly to the total.
-- **Late joiner / early leaver:** each member has `joined` and `left` dates. An expense dated `d` can only include members with `joined <= d <= left`. The UI unticks ineligible people; the server rejects them unless the user is Admin (explicit include) or the cost is a pre-booked fixed cost with an explicit list.
-- **Payer in the split:** balance = paid − consumed, so the payer's own share nets out and is never "owed to themselves".
-- **Settlement:** only net balances are used (so circular debts A→B→C→A vanish). Equal debtor/creditor pairs are matched first, then largest debtor pays largest creditor. Never more than n−1 payments.
-- **Concurrency:** every edit is a small server-side operation (not a full overwrite), so simultaneous edits never clobber each other. Reordering is validated against the current route.
+- [Live links](#live-links)
+- [Features](#features)
+- [Technology stack](#technology-stack)
+- [Getting started](#getting-started)
+- [Environment variables](#environment-variables)
+- [MongoDB Atlas setup](#mongodb-atlas-setup)
+- [Deploying to Render](#deploying-to-render)
+- [Evaluator demo guide](#evaluator-demo-guide)
+- [How expense calculations work](#how-expense-calculations-work)
+- [Current limitations](#current-limitations)
+- [Screenshots](#screenshots)
+
+## Live links
+
+| Resource | Link |
+|---|---|
+| **Live application** | https://tripsplit-2lli.onrender.com/ |
+| **GitHub repository** | https://github.com/cy4roo/TripSplit |
+
+The application is deployed as a Node.js web service on Render. MongoDB Atlas is used for persistent storage.
+
+## Features
+
+### Accounts and profiles
+
+- Create an account and log in using an email address and password.
+- Passwords are hashed with `bcryptjs` before they are stored.
+- JWT-based sessions are used to authenticate protected API requests.
+- View and update the profile display name.
+- Change the account password after confirming the current password.
+- Log out of the application.
+
+**Email verification is not implemented yet.** Signup currently does not send a verification email or verify ownership of the supplied email address. Users can create an account and log in without completing an email-verification step.
+
+### Trip and group management
+
+- Create a trip with a name, origin, destination, start date, end date and base currency.
+- Invite participants using a trip join code.
+- View trips associated with the signed-in account in **My Trips**.
+- Support for Trip Admin and Member roles.
+- Admins can manage membership status and close or reopen a trip.
+- Trip data is stored in MongoDB Atlas.
+
+### Multi-stop route planning
+
+- Plan a route with an origin, destination and intermediate stops.
+- Add, edit, remove and reorder stops.
+- Store arrival and departure information, duration of stay and notes for each stop.
+- Choose a travel mode for each stop/route segment: car/cab, bus, train, flight, bike/two-wheeler or walking.
+- Route updates are saved to the shared trip record.
+
+### Expense tracking
+
+- Record an expense title, amount, category, date, payer and participants.
+- Expense categories: stay, food, transport, activities, shopping and other.
+- Split an expense equally among selected members or enter exact shares per person.
+- Record pre-booked/fixed expenses with an explicit participant list.
+- Delete an expense if permitted (the expense creator or a trip admin).
+
+### Balances and settlement
+
+- Calculate how much each member paid and how much they were assigned to consume.
+- Display each member's net balance: amount owed or amount to receive.
+- Generate a simplified list of suggested payments from debtors to creditors.
+- Show overall and category/day spending summaries for the trip.
+
+### Shared updates
+
+Trip data is persisted in MongoDB. The frontend periodically refreshes trip data so that updates made by another member become visible without requiring a manual page reload. This is refresh-based synchronisation, not a WebSocket-based real-time connection.
+
+## Technology stack
+
+| Layer | Technology |
+|---|---|
+| Frontend | HTML, CSS and vanilla JavaScript |
+| Backend | Node.js and Express |
+| Database | MongoDB Atlas with the official MongoDB Node.js driver |
+| Authentication | JSON Web Tokens (`jsonwebtoken`) |
+| Password hashing | `bcryptjs` |
+| Hosting | Render |
+
+## Getting started
+
+### Prerequisites
+
+- Node.js 18 or later
+- npm
+- A MongoDB database (MongoDB Atlas is recommended)
+- Git, if cloning the repository
+
+### 1. Clone the repository
+
+```bash
+git clone https://github.com/cy4roo/TripSplit.git
+cd TripSplit
+```
+
+### 2. Install dependencies
+
+```bash
+npm install
+```
+
+### 3. Create your environment file
+
+Copy the supplied environment template to `.env`.
+
+On macOS/Linux:
+
+```bash
+cp _.env.example .env
+```
+
+On Windows PowerShell:
+
+```powershell
+Copy-Item _.env.example .env
+```
+
+> The template in the current repository is named `_.env.example`. The local environment file must be named `.env`.
+
+### 4. Configure environment variables
+
+Open `.env` and set the values described in [Environment variables](#environment-variables). Do not commit `.env` or share its secrets.
+
+### 5. Start the application
+
+```bash
+npm start
+```
+
+Open **http://localhost:3000** in your browser. The server uses the `PORT` environment variable when provided, and otherwise defaults to port `3000`.
+
+## Environment variables
+
+| Variable | Required | Description |
+|---|---|---|
+| `MONGODB_URI` | Yes | MongoDB connection string for the Atlas cluster or another MongoDB deployment. |
+| `MONGODB_DB` | No | Database name. Defaults to `tripsplit`. |
+| `JWT_SECRET` | Yes | Random secret used to sign JWT sessions. Use at least 32 characters. |
+| `PORT` | No | Server port. Defaults to `3000`; Render supplies this automatically. |
+
+Generate a secure JWT secret locally with Node.js:
+
+```bash
+node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
+```
+
+Keep `MONGODB_URI` and `JWT_SECRET` private. Never place them in frontend JavaScript, screenshots, public issue reports or committed source files.
+
+## MongoDB Atlas setup
+
+1. Create or select a project and cluster in [MongoDB Atlas](https://www.mongodb.com/atlas).
+2. Under **Database Access**, create a database user with the permissions needed by this application.
+3. Under **Network Access**, allow the deployed service to reach the cluster. Prefer restricting access to trusted addresses where possible. A broad `0.0.0.0/0` rule allows connections from anywhere and should only be used with care.
+4. Select **Connect → Drivers**, choose Node.js and copy the connection string.
+5. Replace the username and password placeholders, URL-encode special characters in the password, and set the resulting value as `MONGODB_URI`.
+6. Set `MONGODB_DB` to `tripsplit` (or your chosen database name).
+
+At startup, the application connects to MongoDB and creates the `users` and `trips` collections' required indexes. You do not need to create those collections manually.
+
+## Deploying to Render
+
+1. Push the project to your GitHub repository: https://github.com/cy4roo/TripSplit
+2. In Render, create a **Web Service** and connect the GitHub repository.
+3. Set the build command to:
+
+   ```bash
+   npm install
+   ```
+
+4. Set the start command to:
+
+   ```bash
+   npm start
+   ```
+
+5. Add these environment variables in **Render → Service → Environment**:
+   - `MONGODB_URI`
+   - `MONGODB_DB` (for example, `tripsplit`)
+   - `JWT_SECRET` (generate a new secret for the deployed service)
+6. Save the environment variables and deploy the service.
+7. Check the Render deployment logs for the `TripSplit running` startup message, then open the public service URL.
+
+The database is hosted by MongoDB Atlas, so a Render persistent disk is not required for MongoDB data.
+
+## Evaluator demo guide
+
+The application seeds a sample trip with the join code **`DEMO01`** when that code is not already present in the database. The sample is based on the Rajasthan trip scenario in the problem statement. Evaluators can use it to inspect a populated itinerary, members and expenses without first entering all sample data themselves.
+
+### A. Inspect the pre-filled Rajasthan trip
+
+1. Open the [live application](https://tripsplit-2lli.onrender.com/).
+2. Create an account or log in.
+3. Open **Join a Trip** and enter the join code `DEMO01`.
+4. Open the Rajasthan Trip and inspect its route, member list, expenses and calculated balances.
+5. Review the pre-filled expenses and compare the participant lists for expenses from earlier and later in the trip.
+
+The seeded sample contains the following itinerary and example activity:
+
+| Day | Stop / activity | Example |
+|---|---|---|
+| Day 1 | Delhi → Jaipur | Train journey; Jaipur hotel booking (₹9,000) and train tickets (₹3,600), shared by Aman, Riya and Karan. |
+| Day 2 | Jaipur | Dinner (₹2,400), paid by Riya and split among the original three members. |
+| Day 3 | Ajmer | Route includes Ajmer between Jaipur and Pushkar; cab expense (₹3,200). |
+| Day 4 | Pushkar | Neha is included in the sample group; scooter rental (₹1,200) is split among all four. |
+| Day 5 | Pushkar | Cafe lunch (₹1,850), split among all four. |
+| Day 6 | Udaipur | Boat ride (₹2,000), split among all four. |
+
+**What to look for:** the Jaipur hotel and Day 2 dinner participant lists contain only the original three members, while the Day 4–6 expenses include Neha. This illustrates the intended late-joiner example in the supplied sample data.
+
+> The seeded trip is sample data for inspection. Its sample members are not pre-created login accounts. Joining with your own account adds your account as a participant; it does not sign you in as Aman, Riya, Karan or Neha.
+
+### B. Try the collaborative workflow
+
+For a hands-on test with multiple accounts:
+
+1. In one browser, create an account and create a new trip with a name, origin, destination, dates and currency.
+2. Copy the generated join code.
+3. Open a private/incognito window or a second browser and create a second account.
+4. Join the trip using the join code.
+5. Return to the first account and add or edit a route stop. Check that the second account sees the updated trip after the automatic refresh.
+6. Add an expense, choose the payer and participants, and try both **Equal** and **Exact** splitting.
+7. Check the balances and settlement summary after adding expenses.
+8. As the trip admin, inspect the member-management and trip-closing controls.
+
+For a clean test, use a newly created trip rather than changing the shared `DEMO01` sample. Other evaluators may be inspecting that sample at the same time.
+
+## How expense calculations work
+
+- Monetary amounts are converted to integer minor units (paise for INR) before calculations. This avoids floating-point rounding errors in the split totals.
+- For equal splits, the base share is calculated using integer division and any remaining paise are distributed one at a time across the selected participants. The shares therefore add up exactly to the expense total.
+- For exact splits, the application validates that the entered shares add up to the full expense amount.
+- A member's net balance is calculated as **amount paid − amount assigned to that member**. A member's own share of an expense they paid is therefore cancelled automatically.
+- Settlement suggestions are calculated from net balances by matching debtors with creditors. The current implementation uses a greedy matching strategy; it simplifies circular debts, but it does not guarantee the globally smallest possible number of transactions for every possible balance configuration.
+
+## Current limitations
+
+The following are known limitations of the current version and are documented here for transparency:
+
+- **Email verification:** not implemented. Signup does not send a verification email or confirm email ownership.
+- **Password recovery:** a forgot-password/email reset workflow is not implemented.
+- **Membership timing:** membership eligibility currently uses calendar dates rather than precise join/leave timestamps.
+- **Settlement optimality:** the current greedy debt simplification produces valid net settlements but is not guaranteed to find the mathematical minimum number of payments in every case.
+- **Synchronisation:** updates are periodically refreshed; there is no WebSocket-based instant sync.
+- **Concurrency:** same-trip requests are queued within a single running Node.js process. This is not a distributed lock across multiple server instances.
 
 ## Screenshots
-<img width="946" height="409" alt="image" src="https://github.com/user-attachments/assets/a8896fe2-6e4b-48b4-9aaf-a62072ed3078" />
 
-<img width="955" height="413" alt="image" src="https://github.com/user-attachments/assets/b9b131a3-5bfa-4c77-849f-a3c30ef1a5c6" />
+_Add screenshots here before final submission. Suggested captures:_
 
-<img width="941" height="412" alt="image" src="https://github.com/user-attachments/assets/8c417ae2-1ed9-4dde-820c-a609e133c78b" />
+| Screenshot | What to capture | Suggested filename |
+|---|---|---|
+| Landing / login | TripSplit branding and login screen | `screenshots/login.png` |
+| Signup | Create-account form | `screenshots/signup.png` |
+| Dashboard | My Trips view showing a trip card | `screenshots/dashboard-my-trips.png` |
+| Create trip | Trip creation form with the main trip details | `screenshots/create-trip.png` |
+| Route planner | Multi-stop route with different travel modes | `screenshots/route-planner.png` |
+| Expense tracking | Expense list showing category, payer and split participants | `screenshots/expenses.png` |
+| Balances | Member-wise paid, consumed and net balance summary | `screenshots/balances.png` |
+| Settlement / analysis | Settlement suggestions and spending breakdown | `screenshots/settlement-analysis.png` |
+| Profile | Profile details and password controls | `screenshots/profile.png` |
 
-<img width="957" height="410" alt="image" src="https://github.com/user-attachments/assets/fdad9fd4-077f-481f-a648-715b8575c741" />
+Once the images are added to a `screenshots/` folder in the repository, replace this note with Markdown image embeds, for example:
 
-<img width="934" height="410" alt="image" src="https://github.com/user-attachments/assets/ededa257-e3ba-41c9-8781-d4b197d8fd33" />
+```md
+![TripSplit dashboard](screenshots/dashboard-my-trips.png)
+```
 
-<img width="946" height="413" alt="image" src="https://github.com/user-attachments/assets/376bbff3-4a3d-4a38-b14e-2eb7d6fbc149" />
+---
 
-<img width="947" height="409" alt="image" src="https://github.com/user-attachments/assets/7251943a-5bc1-4a29-b9db-68a683de9281" />
-
-<img width="944" height="407" alt="image" src="https://github.com/user-attachments/assets/d379f082-2058-43f4-9ffc-690ef20af6b5" />
+<p align="center">
+  Built for collaborative travel planning · <a href="https://github.com/cy4roo/TripSplit">TripSplit on GitHub</a>
+</p>
