@@ -1,10 +1,10 @@
 // TripSplit backend (MongoDB). All money logic is deterministic integer math (minor units, e.g. paise).
-const express = require('express'), path = require('path'), crypto = require('crypto'), { MongoClient } = require('mongodb');
+const express = require('express'), path = require('path'), crypto = require('crypto'), bcrypt = require('bcryptjs'), jwt = require('jsonwebtoken'), { MongoClient, ObjectId } = require('mongodb');
 const app = express();
 app.use(express.json({ limit: '100kb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
-let trips; // MongoDB collection, one document per trip (_id = join code)
+let trips, users; // MongoDB collections
 // Each save bumps `rev` so clients can detect changes.
 const save = async t => { t.rev = (t.rev || 0) + 1; await trips.replaceOne({ _id: t.code }, t); };
 const W = f => (req, res, next) => f(req, res, next).catch(next); // forwards async errors to the error handler
@@ -61,20 +61,69 @@ const view = t => { const { _id, ...rest } = t; return { ...rest, members: t.mem
 
 // ---- auth helpers ------------------------------------------------------------------------
 function need(req) {
-  const m = req.t.members.find(x => x.id === req.get('x-member') && x.token === req.get('x-token'));
-  if (!m) throw err('Join the trip to make changes', 401);
+  const m = req.user && req.t.members.find(x => x.userId === String(req.user._id));
+  if (!m) throw err('Join this trip to make changes', 401);
   if (req.t.closed && !req.allowClosed) throw err('Trip is closed');
   return m;
 }
 const admin = req => { if (need(req).role !== 'admin') throw err('Admin only', 403); };
 
+// ---- account authentication ---------------------------------------------------------------
+const JWT_SECRET = process.env.JWT_SECRET;
+if (!JWT_SECRET) console.warn('WARNING: JWT_SECRET is not set; authenticated routes will reject requests.');
+const signToken = user => jwt.sign({ sub: String(user._id) }, JWT_SECRET, { expiresIn: '7d' });
+const publicUser = u => ({ id: String(u._id), name: u.name, email: u.email, createdAt: u.createdAt });
+const auth = W(async (req, res, next) => {
+  const h = req.get('authorization') || '';
+  if (!h.startsWith('Bearer ')) throw err('Please log in to continue', 401);
+  let payload;
+  try { payload = jwt.verify(h.slice(7), JWT_SECRET); } catch { throw err('Your session has expired. Please log in again.', 401); }
+  const user = await users.findOne({ _id: new ObjectId(payload.sub) });
+  if (!user) throw err('Account not found. Please log in again.', 401);
+  req.user = user; next();
+});
+app.post('/api/auth/signup', W(async (req, res) => {
+  const name = str(req.body.name, 50), email = str(req.body.email, 254).toLowerCase(), password = String(req.body.password || '');
+  if (name.length < 2) throw err('Name must contain at least 2 characters');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw err('Enter a valid email address');
+  if (password.length < 8) throw err('Password must be at least 8 characters');
+  if (await users.findOne({ email })) throw err('An account with this email already exists', 409);
+  const user = { name, email, passwordHash: await bcrypt.hash(password, 12), createdAt: new Date() };
+  const result = await users.insertOne(user); user._id = result.insertedId;
+  res.status(201).json({ token: signToken(user), user: publicUser(user) });
+}));
+app.post('/api/auth/login', W(async (req, res) => {
+  const email = str(req.body.email, 254).toLowerCase(), password = String(req.body.password || '');
+  const user = await users.findOne({ email });
+  if (!user || !await bcrypt.compare(password, user.passwordHash)) throw err('Incorrect email or password', 401);
+  res.json({ token: signToken(user), user: publicUser(user) });
+}));
+app.get('/api/auth/me', auth, (req, res) => res.json({ user: publicUser(req.user) }));
+app.put('/api/auth/profile', auth, W(async (req, res) => {
+  const name = str(req.body.name, 50);
+  if (name.length < 2) throw err('Name must contain at least 2 characters');
+  await users.updateOne({ _id: req.user._id }, { $set: { name } });
+  req.user.name = name; res.json({ user: publicUser(req.user) });
+}));
+app.post('/api/auth/change-password', auth, W(async (req, res) => {
+  const oldPassword = String(req.body.oldPassword || ''), newPassword = String(req.body.newPassword || '');
+  if (!await bcrypt.compare(oldPassword, req.user.passwordHash)) throw err('Current password is incorrect', 400);
+  if (newPassword.length < 8) throw err('New password must be at least 8 characters');
+  await users.updateOne({ _id: req.user._id }, { $set: { passwordHash: await bcrypt.hash(newPassword, 12) } });
+  res.json({ ok: true });
+}));
+app.get('/api/me/trips', auth, W(async (req, res) => {
+  const list = await trips.find({ 'members.userId': String(req.user._id) }, { projection: { _id: 0, members: 1, code: 1, name: 1, origin: 1, destination: 1, start: 1, end: 1, currency: 1, closed: 1 } }).toArray();
+  res.json({ trips: list.map(t => ({ ...t, myRole: t.members.find(m => m.userId === String(req.user._id))?.role, members: undefined })) });
+}));
+
 // ---- routes ------------------------------------------------------------------------------
-app.post('/api/trips', W(async (req, res) => {
+app.post('/api/trips', auth, W(async (req, res) => {
   const b = req.body;
-  if (![b.name, b.origin, b.destination, b.admin].every(v => str(v)) || !isDate(b.start) || !isDate(b.end)) throw err('Name, origin, destination, dates and your name are required');
+  if (![b.name, b.origin, b.destination].every(v => str(v)) || !isDate(b.start) || !isDate(b.end)) throw err('Trip name, origin, destination and valid dates are required');
   if (b.end < b.start) throw err('End date is before start date');
   let code; do code = crypto.randomBytes(3).toString('hex').toUpperCase(); while (await trips.findOne({ _id: code }, { projection: { _id: 1 } }));
-  const d = day(b), m = mkMember(b.admin, 'admin', d > b.start ? d : b.start);
+  const d = day(b), m = { ...mkMember(req.user.name, 'admin', d > b.start ? d : b.start), userId: String(req.user._id) };
   await trips.insertOne({ _id: code, code, name: str(b.name, 80), origin: str(b.origin, 80), destination: str(b.destination, 80), start: b.start, end: b.end, currency: str(b.currency, 5) || 'INR', closed: false, rev: 1, members: [m], stops: [mkStop({ name: b.origin }), mkStop({ name: b.destination })], expenses: [] });
   res.json({ code, member: { id: m.id, token: m.token } });
 }));
@@ -96,40 +145,41 @@ app.use('/api/trips/:code', async (req, res, next) => {
 });
 app.get('/api/trips/:code', (req, res) => res.json(view(req.t)));
 
-app.post('/api/trips/:code/join', W(async (req, res) => {
+app.post('/api/trips/:code/join', auth, W(async (req, res) => {
   const t = req.t; if (t.closed) throw err('Trip is closed');
-  if (!str(req.body.name)) throw err('Enter your name');
-  const d = day(req.body), m = mkMember(req.body.name, 'member', d > t.start ? d : t.start); // join date recorded here
-  t.members.push(m); await save(t); res.json({ member: { id: m.id, token: m.token } });
+  const existing = t.members.find(x => x.userId === String(req.user._id));
+  if (existing) return res.json({ joined: true, code: t.code });
+  const d = day(req.body), m = { ...mkMember(req.user.name, 'member', d > t.start ? d : t.start), userId: String(req.user._id) };
+  t.members.push(m); await save(t); res.json({ joined: true, code: t.code });
 }));
-app.post('/api/trips/:code/members/:mid/leave', W(async (req, res) => {
+app.post('/api/trips/:code/members/:mid/leave', auth, W(async (req, res) => {
   admin(req); const m = req.t.members.find(x => x.id === req.params.mid); if (!m) throw err('No such member', 404);
   m.left = isDate(req.body.date) ? req.body.date : null; await save(req.t); res.json(view(req.t)); // null date = rejoin
 }));
-app.post('/api/trips/:code/close', W(async (req, res) => { admin(req); req.t.closed = true; await save(req.t); res.json(view(req.t)); }));
-app.post('/api/trips/:code/reopen', W(async (req, res) => { req.allowClosed = true; admin(req); req.t.closed = false; await save(req.t); res.json(view(req.t)); }));
+app.post('/api/trips/:code/close', auth, W(async (req, res) => { admin(req); req.t.closed = true; await save(req.t); res.json(view(req.t)); }));
+app.post('/api/trips/:code/reopen', auth, W(async (req, res) => { req.allowClosed = true; admin(req); req.t.closed = false; await save(req.t); res.json(view(req.t)); }));
 
-app.post('/api/trips/:code/stops', W(async (req, res) => {
+app.post('/api/trips/:code/stops', auth, W(async (req, res) => {
   need(req); const t = req.t, s = mkStop(req.body); if (!s.name) throw err('Place name required');
   const i = Number.isInteger(req.body.index) ? Math.min(Math.max(req.body.index, 0), t.stops.length) : t.stops.length - 1;
   t.stops.splice(i, 0, s); await save(t); res.json(view(t));
 }));
-app.post('/api/trips/:code/stops/reorder', W(async (req, res) => {
+app.post('/api/trips/:code/stops/reorder', auth, W(async (req, res) => {
   need(req); const t = req.t, o = req.body.order;
   if (!Array.isArray(o) || o.length !== t.stops.length || !t.stops.every(s => o.includes(s.id))) throw err('Route changed, refresh and retry');
   t.stops = o.map(id => t.stops.find(s => s.id === id)); await save(t); res.json(view(t));
 }));
-app.put('/api/trips/:code/stops/:sid', W(async (req, res) => {
+app.put('/api/trips/:code/stops/:sid', auth, W(async (req, res) => {
   need(req); const s = req.t.stops.find(x => x.id === req.params.sid); if (!s) throw err('Stop not found', 404);
   const n = mkStop({ ...s, ...req.body }); if (!n.name) throw err('Place name required');
   Object.assign(s, n, { id: s.id }); await save(req.t); res.json(view(req.t));
 }));
-app.delete('/api/trips/:code/stops/:sid', W(async (req, res) => {
+app.delete('/api/trips/:code/stops/:sid', auth, W(async (req, res) => {
   need(req); const t = req.t; if (t.stops.length <= 2) throw err('A route needs at least two stops');
   t.stops = t.stops.filter(s => s.id !== req.params.sid); await save(t); res.json(view(t));
 }));
 
-app.post('/api/trips/:code/expenses', W(async (req, res) => {
+app.post('/api/trips/:code/expenses', auth, W(async (req, res) => {
   const m = need(req), t = req.t, b = req.body, amount = Math.round(Number(b.amount) * 100);
   if (!str(b.title) || !(amount > 0)) throw err('Title and a positive amount are required');
   if (!CATS.includes(b.category)) throw err('Pick a category');
@@ -150,7 +200,7 @@ app.post('/api/trips/:code/expenses', W(async (req, res) => {
   }
   t.expenses.push(e); await save(t); res.json(view(t));
 }));
-app.delete('/api/trips/:code/expenses/:eid', W(async (req, res) => {
+app.delete('/api/trips/:code/expenses/:eid', auth, W(async (req, res) => {
   const m = need(req), e = req.t.expenses.find(x => x.id === req.params.eid); if (!e) throw err('Expense not found', 404);
   if (m.role !== 'admin' && e.by !== m.id) throw err('Only the creator or an admin can delete this', 403);
   req.t.expenses = req.t.expenses.filter(x => x !== e); await save(req.t); res.json(view(req.t));
@@ -174,8 +224,12 @@ async function seedDemo() {
 
 (async () => {
   if (!process.env.MONGODB_URI) { console.error('MONGODB_URI is not set'); process.exit(1); }
+  if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) { console.error('JWT_SECRET must be set to a random value of at least 32 characters'); process.exit(1); }
   const client = await MongoClient.connect(process.env.MONGODB_URI);
-  trips = client.db(process.env.MONGODB_DB || 'tripsplit').collection('trips');
+  const database = client.db(process.env.MONGODB_DB || 'tripsplit');
+  trips = database.collection('trips'); users = database.collection('users');
+  await users.createIndex({ email: 1 }, { unique: true });
+  await trips.createIndex({ 'members.userId': 1 });
   await seedDemo();
   app.listen(process.env.PORT || 3000, () => console.log('TripSplit running'));
 })().catch(e => { console.error('Startup failed:', e.message); process.exit(1); });
