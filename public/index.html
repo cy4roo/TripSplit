@@ -35,9 +35,10 @@ dialog{border:0;border-radius:var(--r);padding:16px;width:min(480px,94vw);backgr
 .chk{display:flex;align-items:center;gap:6px;margin-top:26px}.chk input{width:auto;margin:0}
 #toast{position:fixed;top:64px;left:50%;transform:translate(-50%,-30px);background:#222;color:#fff;padding:10px 16px;border-radius:10px;opacity:0;transition:.25s;z-index:20;max-width:92vw;pointer-events:none}#toast.show{opacity:1;transform:translate(-50%,0)}
 .spin{width:28px;height:28px;border:4px solid var(--ln);border-top-color:var(--acc);border-radius:50%;margin:0 auto 10px;animation:s 1s linear infinite}@keyframes s{to{transform:rotate(360deg)}}
+.auth-wrap{max-width:440px;margin:34px auto}.auth-wrap .card{padding:20px}.topnav{display:flex;gap:7px;flex-wrap:wrap;margin:10px 0}.topnav button{border:1px solid var(--ln);background:var(--card);color:var(--ink);border-radius:99px;padding:8px 13px;font:inherit;cursor:pointer}.topnav button.on{background:#2b1d8f;color:#fff}.profile-line{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}.trip-card{display:block;color:inherit;text-decoration:none}.trip-card:hover{border-color:var(--acc)}
 </style></head>
 <body>
-<header><a href="#/">Trip<b>Split</b></a></header>
+<header><a href="#/">Trip<b>Split</b></a><span id="account-nav" style="float:right;font-size:13px"></span></header>
 <main id="app"></main>
 <dialog id="dlg"></dialog><div id="toast"></div>
 <script>
@@ -46,10 +47,11 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const MODE = { car: '🚗 Car / Cab', bus: '🚌 Bus', train: '🚆 Train', flight: '✈️ Flight', bike: '🏍️ Bike', walk: '🚶 Walk' };
 const CAT = { stay: '🏨 Stay', food: '🍜 Food', transport: '🚕 Transport', activities: '🎟️ Activities', shopping: '🛍️ Shopping', other: '📦 Other' };
 let S = JSON.parse(localStorage.getItem('ts') || '{}'), code = '', T = null, tab = 'route', pend = false;
+let AUTH = localStorage.getItem('ts_auth') || '', USER = null, homeTab = 'trips', myTrips = [];
 const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
 const toast = m => { const t = $('#toast'); t.textContent = m; t.className = 'show'; clearTimeout(toast.h); toast.h = setTimeout(() => t.className = '', 3500); };
 const fmt = n => new Intl.NumberFormat('en-IN', { style: 'currency', currency: T?.currency || 'INR' }).format(n / 100);
-const me = () => T && T.members.find(m => m.id === S[code]?.id);
+const me = () => T && T.members.find(m => m.userId === USER?.id);
 const isAdm = () => me()?.role === 'admin';
 const nm = id => T.members.find(m => m.id === id)?.name || '?';
 const elig = (m, d) => d >= m.joined && (!m.left || d <= m.left);
@@ -57,9 +59,8 @@ const dlg = h => { $('#dlg').innerHTML = h; $('#dlg').showModal(); };
 $('#dlg').addEventListener('close', () => { if (pend) { pend = false; render(); } });
 
 async function api(p, o = {}, silent) {
-  const me = S[code];
   try {
-    const r = await fetch('/api' + p, { method: o.m || 'GET', headers: { 'Content-Type': 'application/json', ...(me && { 'x-member': me.id, 'x-token': me.token }) }, body: o.b && JSON.stringify(o.b) });
+    const r = await fetch('/api' + p, { method: o.m || 'GET', headers: { 'Content-Type': 'application/json', ...(AUTH && { 'Authorization': 'Bearer ' + AUTH }) }, body: o.b && JSON.stringify(o.b) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw Error(j.error || 'Request failed');
     return j;
@@ -74,24 +75,31 @@ async function load(first) {
 }
 function route() {
   const m = location.hash.match(/^#\/([A-Za-z0-9]{4,10})/); code = m ? m[1].toUpperCase() : ''; T = null;
+  if (!AUTH || !USER) return authPage();
   if (!code) return home();
   $('#app').innerHTML = '<div class="card empty"><div class="spin"></div>Loading trip…</div>'; load(true);
 }
 addEventListener('hashchange', route);
 setInterval(() => code && !document.hidden && load(), 4000); // refresh-based live sync
 
-function home() {
-  const mine = Object.keys(S);
-  $('#app').innerHTML = `<section class="hero"><h1>Plan together.<br>Split fairly.</h1><p class="mut">Multi-stop routes, live expenses, late joiners handled, fewest payments to settle up.</p></section>
-  <div class="grid"><form class="card" id="newTrip"><h2>Create a trip</h2>
-  <label>Trip name<input name="name" required placeholder="Rajasthan Trip"></label>
-  <div class="two"><label>Origin<input name="origin" required></label><label>Destination<input name="destination" required></label></div>
-  <div class="two"><label>Start<input type="date" name="start" required value="${today()}"></label><label>End<input type="date" name="end" required value="${today()}"></label></div>
-  <div class="two"><label>Currency<select name="currency">${['INR', 'USD', 'EUR', 'GBP', 'AED', 'SGD'].map(c => `<option>${c}</option>`).join('')}</select></label><label>Your name<input name="admin" required></label></div>
-  <button class="btn">Create trip</button></form>
-  <div><form class="card" id="joinTrip"><h2>Join with a code</h2><label>Join code<input name="code" required placeholder="e.g. DEMO01"></label><button class="btn">Open trip</button>
-  ${mine.length ? `<div class="card"><h3>Your trips on this device</h3>${mine.map(c => `<p><a href="#/${c}">${c}</a></p>`).join('')}</div>` : ''}</div></div>`;
+async function home() {
+  code = ''; T = null;
+  if (!AUTH || !USER) return authPage();
+  $('#account-nav').innerHTML = `${esc(USER.name)} · <a href="#/" style="color:#fff" data-home="profile">Profile</a> · <a href="#/" style="color:#fff" data-a="logout">Log out</a>`;
+  $('#app').innerHTML = `<section class="hero"><h1>Plan together.<br>Split fairly.</h1><p class="mut">Welcome back, ${esc(USER.name)}. Your trips, all in one place.</p></section>
+    <nav class="topnav"><button data-home="trips" class="${homeTab==='trips'?'on':''}">My Trips</button><button data-home="create" class="${homeTab==='create'?'on':''}">＋ Create Trip</button><button data-home="join" class="${homeTab==='join'?'on':''}">Join a Trip</button><button data-home="profile" class="${homeTab==='profile'?'on':''}">Profile</button></nav>
+    <section id="home-content"><div class="card empty"><div class="spin"></div>Loading…</div></section>`;
+  const el=$('#home-content');
+  if(homeTab==='create') el.innerHTML=`<form class="card" id="newTrip"><h2>Create a trip</h2><label>Trip name<input name="name" required placeholder="Rajasthan Trip"></label><div class="two"><label>Origin<input name="origin" required></label><label>Destination<input name="destination" required></label></div><div class="two"><label>Start<input type="date" name="start" required value="${today()}"></label><label>End<input type="date" name="end" required value="${today()}"></label></div><label>Currency<select name="currency">${['INR','USD','EUR','GBP','AED','SGD'].map(c=>`<option>${c}</option>`).join('')}</select></label><button class="btn">Create trip</button></form>`;
+  else if(homeTab==='join') el.innerHTML=`<form class="card" id="joinTrip"><h2>Join a trip</h2><p class="mut">Enter the invite code shared by your trip organiser.</p><label>Join code<input name="code" required placeholder="e.g. A1B2C3"></label><button class="btn">Find trip</button></form>`;
+  else if(homeTab==='profile') el.innerHTML=`<div class="card"><h2>Your profile</h2><p class="mut">Manage your TripSplit account.</p><form id="profileF"><label>Display name<input name="name" value="${esc(USER.name)}" required minlength="2"></label><label>Email<input value="${esc(USER.email)}" disabled></label><button class="btn">Save profile</button></form></div><div class="card"><h3>Change password</h3><form id="passwordF"><label>Current password<input type="password" name="oldPassword" required></label><label>New password<input type="password" name="newPassword" minlength="8" required></label><button class="btn">Update password</button></form></div><button class="btn ghost" data-a="logout">Log out</button>`;
+  else {
+    try { const j=await api('/me/trips'); myTrips=j.trips||[]; el.innerHTML=myTrips.length?myTrips.map(t=>`<a class="card trip-card" href="#/${t.code}"><div class="thead"><div><h3>${esc(t.name)}</h3><p class="mut">${esc(t.origin)} → ${esc(t.destination)}</p><small>${t.start} to ${t.end} · ${esc(t.myRole||'member')}</small></div><span class="pill">${t.closed?'Closed':'Open'}</span></div><p class="mut">Invite code: ${t.code}</p></a>`).join(''):'<div class="card empty">You are not part of any trips yet.<br>Use <b>Create Trip</b> or <b>Join a Trip</b> to get started.</div>'; }
+    catch(e){el.innerHTML=`<div class="card">${esc(e.message)}</div>`;}
+  }
 }
+function authPage(){ code=''; T=null; $('#account-nav').textContent=''; $('#app').innerHTML=`<section class="auth-wrap"><div class="hero"><h1>Welcome to TripSplit</h1><p class="mut">Sign in to manage your profile and all your trips.</p></div><div class="card"><nav class="topnav"><button data-auth-tab="login" class="${authTab==='login'?'on':''}">Log in</button><button data-auth-tab="signup" class="${authTab==='signup'?'on':''}">Create account</button></nav>${authTab==='signup'?`<form id="signupF"><label>Your name<input name="name" required minlength="2"></label><label>Email<input name="email" type="email" required autocomplete="email"></label><label>Password<input name="password" type="password" minlength="8" required autocomplete="new-password"></label><small>Use at least 8 characters.</small><button class="btn">Create account</button></form>`:`<form id="loginF"><label>Email<input name="email" type="email" required autocomplete="email"></label><label>Password<input name="password" type="password" required autocomplete="current-password"></label><button class="btn">Log in</button></form>`}</div></section>`; }
+let authTab='login';
 
 const views = {
   route: ed => (ed ? '<button class="btn" data-a="stopAdd">＋ Add stop</button>' : '') + T.stops.map((s, i) => `
@@ -126,7 +134,7 @@ function rng() { const o = new Set(Object.keys(T.stats.day)); for (let d = new D
 function render() {
   if (!T) return; const m = me(), ed = !!m && !T.closed;
   $('#app').innerHTML = `<section class="card thead"><div><h1>${esc(T.name)} ${T.closed ? '<span class="pill">Closed</span>' : ''}</h1><p class="mut">${esc(T.origin)} → ${esc(T.destination)} · ${T.start} to ${T.end} · ${T.currency}</p></div><button class="btn ghost" data-a="share">🔗 ${T.code}</button></section>
-  ${m || T.closed ? '' : '<form class="card" id="joinMe"><b>Read-only view.</b> Join to add expenses and edit the route.<div class="row"><input name="name" placeholder="Your name" required><button class="btn" style="margin:0">Join trip</button></div></form>'}
+  ${m || T.closed ? '' : '<form class="card" id="joinMe"><b>You are not a member of this trip yet.</b><p class="mut">Join using your TripSplit account to add expenses and edit the route.</p><button class="btn">Join this trip</button></form>'}
   <nav class="tabs">${Object.entries({ route: '🗺️ Route', expenses: '💸 Expenses', balances: '⚖️ Balances', members: '👥 People', summary: '📊 Summary' }).map(([k, v]) => `<button data-tab="${k}" class="${tab === k ? 'on' : ''}">${v}</button>`).join('')}</nav>
   <section>${views[tab](ed)}</section>`;
 }
@@ -151,9 +159,12 @@ function ppl() {
 }
 
 document.addEventListener('click', async e => {
-  const b = e.target.closest('[data-a],[data-tab]'); if (!b) return;
+  const b = e.target.closest('[data-a],[data-tab],[data-home],[data-auth-tab]'); if (!b) return;
+  if (b.dataset.authTab) { authTab=b.dataset.authTab; return authPage(); }
+  if (b.dataset.home) { homeTab=b.dataset.home; if(location.hash!=='#/') location.hash='#/'; else home(); return; }
   if (b.dataset.tab) { tab = b.dataset.tab; return render(); }
   const a = b.dataset.a, id = b.dataset.id, i = b.dataset.i === undefined ? undefined : +b.dataset.i, base = '/trips/' + code;
+  if(a==='logout'){AUTH='';USER=null;localStorage.removeItem('ts_auth');location.hash='#/';return authPage();}
   if (a === 'close') $('#dlg').close();
   else if (a === 'share') { const u = location.origin + '/#/' + code; navigator.clipboard?.writeText(u); toast('Invite link copied: ' + u); }
   else if (a === 'stopAdd') stopDlg(null, i);
@@ -175,9 +186,12 @@ document.addEventListener('change', e => {
 document.addEventListener('submit', async e => {
   e.preventDefault(); const f = e.target, fd = Object.fromEntries(new FormData(f));
   try {
-    if (f.id === 'newTrip') { const j = await api('/trips', { m: 'POST', b: { ...fd, today: today() } }); S[j.code] = j.member; localStorage.setItem('ts', JSON.stringify(S)); location.hash = '#/' + j.code; }
-    else if (f.id === 'joinTrip') location.hash = '#/' + fd.code.trim().toUpperCase();
-    else if (f.id === 'joinMe') { const j = await api(`/trips/${code}/join`, { m: 'POST', b: { name: fd.name, today: today() } }); S[code] = j.member; localStorage.setItem('ts', JSON.stringify(S)); load(true); }
+    if (f.id === 'signupF' || f.id === 'loginF') { const j=await api(f.id==='signupF'?'/auth/signup':'/auth/login',{m:'POST',b:fd}); AUTH=j.token; USER=j.user; localStorage.setItem('ts_auth',AUTH); location.hash='#/'; homeTab='trips'; home(); }
+    else if (f.id === 'newTrip') { const j = await api('/trips', { m: 'POST', b: { ...fd, today: today() } }); location.hash = '#/' + j.code; }
+    else if (f.id === 'joinTrip') { const c=fd.code.trim().toUpperCase(); await api(`/trips/${c}/join`,{m:'POST',b:{today:today()}}); location.hash='#/'+c; }
+    else if (f.id === 'joinMe') { await api(`/trips/${code}/join`, { m: 'POST', b: { today: today() } }); load(true); }
+    else if (f.id === 'profileF') { const j=await api('/auth/profile',{m:'PUT',b:fd}); USER=j.user; toast('Profile updated'); home(); }
+    else if (f.id === 'passwordF') { await api('/auth/change-password',{m:'POST',b:fd}); toast('Password updated'); f.reset(); }
     else if (f.id === 'stopF') { const { id, i } = f.dataset; id ? act(`/stops/${id}`, { m: 'PUT', b: fd }) : act('/stops', { m: 'POST', b: { ...fd, index: i === '' ? undefined : +i } }); }
     else if (f.id === 'expF') {
       const shares = {}; f.querySelectorAll('.p').forEach(r => { if (r.querySelector('input').checked) shares[r.querySelector('input').value] = r.querySelector('.ex').value || 0; });
@@ -185,5 +199,5 @@ document.addEventListener('submit', async e => {
     }
   } catch {}
 });
-route();
+(async()=>{ if(AUTH){try{const j=await api('/auth/me',{},true);USER=j.user;}catch{AUTH='';localStorage.removeItem('ts_auth');}} route(); })();
 </script></body></html>
