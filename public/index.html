@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TripSplit</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%2290%22 font-size=%2290%22>🧭</text></svg>">
+<style>
+:root{--ink:#1a1446;--pri:#2b1d8f;--acc:#ff8a2b;--bg:#f6f5fb;--card:#fff;--mut:#6b6890;--ok:#12805c;--bad:#c53030;--ln:#e6e3f3;--r:14px}
+@media(prefers-color-scheme:dark){:root{--ink:#ece9ff;--bg:#110e2b;--card:#1b1740;--mut:#a39fd0;--ok:#4fd1a1;--bad:#ff8c8c;--ln:#2d2863}}
+*{box-sizing:border-box}body{margin:0;font:15px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:#2b1d8f;color:#fff;padding:12px 16px;position:sticky;top:0;z-index:5;border-bottom:3px solid var(--acc)}
+header a{color:#fff;text-decoration:none;font-weight:800;font-size:20px}header b{color:var(--acc)}
+main{max-width:860px;margin:0 auto;padding:14px 12px 90px}
+h1{margin:0;font-size:22px}h2{margin:0 0 10px;font-size:18px}h3{margin:0 0 6px;font-size:16px}p{margin:4px 0}small,.mut{color:var(--mut)}
+.card{background:var(--card);border:1px solid var(--ln);border-radius:var(--r);padding:14px;margin:10px 0;box-shadow:0 1px 3px #0001}
+.hero{padding:18px 4px}.hero h1{font-size:30px}.grid{display:grid;gap:12px}@media(min-width:700px){.grid{grid-template-columns:1fr 1fr}}
+label{display:block;font-size:13px;color:var(--mut);margin:8px 0}input,select,textarea{width:100%;padding:10px;border:1px solid var(--ln);border-radius:10px;font:inherit;background:var(--bg);color:var(--ink);margin-top:3px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}.row{display:flex;gap:8px;margin-top:10px}.row>*{flex:1}
+.btn{background:#2b1d8f;color:#fff;border:0;border-radius:10px;padding:11px 16px;font:600 15px inherit;cursor:pointer;margin-top:8px}.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--ln)}
+.btn:hover{filter:brightness(1.15)}.mini,.acts button{background:var(--bg);color:var(--ink);border:1px solid var(--ln);border-radius:8px;padding:5px 9px;cursor:pointer;font:inherit}.mini:disabled,.acts button:disabled{opacity:.35}
+.thead{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}.thead .btn{margin:0}
+.pill{background:var(--acc);color:#241200;border-radius:99px;padding:1px 9px;font-size:12px;font-weight:700}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding:4px 0}.tabs button{flex:none;border:1px solid var(--ln);background:var(--card);color:var(--ink);border-radius:99px;padding:8px 14px;font:inherit;cursor:pointer}.tabs .on{background:#2b1d8f;color:#fff;border-color:#2b1d8f}
+.stop,.exp{display:flex;gap:12px;align-items:center}.grow{flex:1;min-width:0}.num{width:34px;height:34px;border-radius:50%;background:var(--acc);color:#241200;display:grid;place-items:center;font-weight:800;flex:none}
+.acts{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}.leg{display:flex;gap:8px;align-items:center;margin:0 0 0 17px;padding:4px 0 4px 20px;border-left:3px dashed var(--acc)}.leg select{width:auto;margin:0;padding:6px}
+.ico{font-size:26px}.amt{text-align:right;font-weight:700;display:grid;gap:4px}.empty{text-align:center;color:var(--mut);padding:30px}
+.fab{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:4;box-shadow:0 4px 14px #0004;background:var(--acc);color:#241200}
+.bal{display:grid;grid-template-columns:90px 1fr 110px;gap:8px;align-items:center;margin:8px 0}.track{background:var(--bg);height:10px;border-radius:9px;overflow:hidden}.track i{display:block;height:100%;border-radius:9px}
+.pos{color:var(--ok)}.neg{color:var(--bad)}i.pos{background:var(--ok)}i.neg{background:var(--bad)}.bal b{text-align:right;font-size:13px}
+.hb{display:grid;grid-template-columns:90px 1fr 80px;gap:8px;align-items:center;margin:6px 0;font-size:13px}.hb i{display:block;height:14px;background:var(--acc);border-radius:7px}
+.vb{display:flex;align-items:flex-end;gap:6px;height:170px;overflow-x:auto;padding-top:8px}.vb div{flex:1;min-width:42px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;font-size:11px}.vb i{display:block;width:70%;background:#2b1d8f;border-radius:6px 6px 0 0;min-height:2px}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:7px 4px;border-bottom:1px solid var(--ln);text-align:right}td:first-child,th:first-child{text-align:left}
+.pay{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--ln)}
+dialog{border:0;border-radius:var(--r);padding:16px;width:min(480px,94vw);background:var(--card);color:var(--ink);max-height:92vh}dialog::backdrop{background:#0008}
+.p{display:flex;align-items:center;gap:8px;color:var(--ink);font-size:15px}.p>input[type=checkbox]{width:auto;margin:0}.p .ex{display:none;width:100px;margin:0 0 0 auto}.exact .p .ex{display:block}.p.off{opacity:.8}
+.chk{display:flex;align-items:center;gap:6px;margin-top:26px}.chk input{width:auto;margin:0}
+#toast{position:fixed;top:64px;left:50%;transform:translate(-50%,-30px);background:#222;color:#fff;padding:10px 16px;border-radius:10px;opacity:0;transition:.25s;z-index:20;max-width:92vw;pointer-events:none}#toast.show{opacity:1;transform:translate(-50%,0)}
+.spin{width:28px;height:28px;border:4px solid var(--ln);border-top-color:var(--acc);border-radius:50%;margin:0 auto 10px;animation:s 1s linear infinite}@keyframes s{to{transform:rotate(360deg)}}
+</style></head>
+<body>
+<header><a href="#/">Trip<b>Split</b></a></header>
+<main id="app"></main>
+<dialog id="dlg"></dialog><div id="toast"></div>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const MODE = { car: '🚗 Car / Cab', bus: '🚌 Bus', train: '🚆 Train', flight: '✈️ Flight', bike: '🏍️ Bike', walk: '🚶 Walk' };
+const CAT = { stay: '🏨 Stay', food: '🍜 Food', transport: '🚕 Transport', activities: '🎟️ Activities', shopping: '🛍️ Shopping', other: '📦 Other' };
+let S = JSON.parse(localStorage.getItem('ts') || '{}'), code = '', T = null, tab = 'route', pend = false;
+const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+const toast = m => { const t = $('#toast'); t.textContent = m; t.className = 'show'; clearTimeout(toast.h); toast.h = setTimeout(() => t.className = '', 3500); };
+const fmt = n => new Intl.NumberFormat('en-IN', { style: 'currency', currency: T?.currency || 'INR' }).format(n / 100);
+const me = () => T && T.members.find(m => m.id === S[code]?.id);
+const isAdm = () => me()?.role === 'admin';
+const nm = id => T.members.find(m => m.id === id)?.name || '?';
+const elig = (m, d) => d >= m.joined && (!m.left || d <= m.left);
+const dlg = h => { $('#dlg').innerHTML = h; $('#dlg').showModal(); };
+$('#dlg').addEventListener('close', () => { if (pend) { pend = false; render(); } });
+
+async function api(p, o = {}, silent) {
+  const me = S[code];
+  try {
+    const r = await fetch('/api' + p, { method: o.m || 'GET', headers: { 'Content-Type': 'application/json', ...(me && { 'x-member': me.id, 'x-token': me.token }) }, body: o.b && JSON.stringify(o.b) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw Error(j.error || 'Request failed');
+    return j;
+  } catch (e) { if (!silent) toast(e.message === 'Failed to fetch' ? 'Network problem. Please try again.' : e.message); throw e; }
+}
+async function act(p, o) { try { T = await api('/trips/' + code + p, o); $('#dlg').open && $('#dlg').close(); pend = false; render(); } catch {} }
+async function load(first) {
+  try {
+    const j = await api('/trips/' + code, {}, true);
+    if (first || !T || j.rev !== T.rev) { T = j; if ($('#dlg').open) pend = true; else render(); }
+  } catch (e) { if (first) $('#app').innerHTML = `<div class="card empty">${esc(e.message)}<p><a href="#/">Back to home</a></p></div>`; }
+}
+function route() {
+  const m = location.hash.match(/^#\/([A-Za-z0-9]{4,10})/); code = m ? m[1].toUpperCase() : ''; T = null;
+  if (!code) return home();
+  $('#app').innerHTML = '<div class="card empty"><div class="spin"></div>Loading trip…</div>'; load(true);
+}
+addEventListener('hashchange', route);
+setInterval(() => code && !document.hidden && load(), 4000); // refresh-based live sync
+
+function home() {
+  const mine = Object.keys(S);
+  $('#app').innerHTML = `<section class="hero"><h1>Plan together.<br>Split fairly.</h1><p class="mut">Multi-stop routes, live expenses, late joiners handled, fewest payments to settle up.</p></section>
+  <div class="grid"><form class="card" id="newTrip"><h2>Create a trip</h2>
+  <label>Trip name<input name="name" required placeholder="Rajasthan Trip"></label>
+  <div class="two"><label>Origin<input name="origin" required></label><label>Destination<input name="destination" required></label></div>
+  <div class="two"><label>Start<input type="date" name="start" required value="${today()}"></label><label>End<input type="date" name="end" required value="${today()}"></label></div>
+  <div class="two"><label>Currency<select name="currency">${['INR', 'USD', 'EUR', 'GBP', 'AED', 'SGD'].map(c => `<option>${c}</option>`).join('')}</select></label><label>Your name<input name="admin" required></label></div>
+  <button class="btn">Create trip</button></form>
+  <div><form class="card" id="joinTrip"><h2>Join with a code</h2><label>Join code<input name="code" required placeholder="e.g. DEMO01"></label><button class="btn">Open trip</button>
+  <p class="mut">Or explore the <a href="#/DEMO01">pre-filled demo trip</a>.</p></form>
+  ${mine.length ? `<div class="card"><h3>Your trips on this device</h3>${mine.map(c => `<p><a href="#/${c}">${c}</a></p>`).join('')}</div>` : ''}</div></div>`;
+}
+
+const views = {
+  route: ed => (ed ? '<button class="btn" data-a="stopAdd">＋ Add stop</button>' : '') + T.stops.map((s, i) => `
+    <article class="card stop"><div class="num">${i + 1}</div><div class="grow"><h3>${esc(s.name)} <small>${i === 0 ? 'Origin' : i === T.stops.length - 1 ? 'Destination' : 'Stop'}</small></h3>
+    <p class="mut">${[s.arrive && 'Arrive ' + s.arrive.replace('T', ' '), s.depart && 'Depart ' + s.depart.replace('T', ' '), s.stay && 'Stay ' + s.stay].filter(Boolean).join(' · ') || 'No timings yet'}</p>${s.notes ? `<p>${esc(s.notes)}</p>` : ''}</div>
+    ${ed ? `<div class="acts"><button data-a="up" data-i="${i}" ${i ? '' : 'disabled'}>↑</button><button data-a="dn" data-i="${i}" ${i < T.stops.length - 1 ? '' : 'disabled'}>↓</button><button data-a="stopEdit" data-id="${s.id}">✏️</button><button data-a="stopDel" data-id="${s.id}">🗑️</button></div>` : ''}</article>
+    ${i < T.stops.length - 1 ? `<div class="leg">${ed ? `<select data-a="mode" data-id="${s.id}">${Object.entries(MODE).map(([k, v]) => `<option value="${k}" ${s.mode === k ? 'selected' : ''}>${v}</option>`).join('')}</select><button class="mini" data-a="stopAdd" data-i="${i + 1}">＋ stop here</button>` : `<span>${MODE[s.mode]}</span>`}</div>` : ''}`).join(''),
+
+  expenses: ed => (ed ? '<button class="btn fab" data-a="expAdd">＋ Add expense</button>' : '') + (T.expenses.length ? [...T.expenses].sort((a, b) => b.date.localeCompare(a.date) || b.created - a.created).map(e => `
+    <article class="card exp"><div class="ico">${CAT[e.category].split(' ')[0]}</div><div class="grow"><b>${esc(e.title)}</b>${e.fixed ? ' <span class="pill">pre-booked</span>' : ''}
+    <p class="mut">${e.date} · ${esc(nm(e.paidBy))} paid · ${e.splitType === 'exact' ? 'exact amounts' : 'equal'}: ${e.participants.map(nm).map(esc).join(', ')}</p></div>
+    <div class="amt">${fmt(e.amount)}${ed && (isAdm() || e.by === me().id) ? `<button class="mini" data-a="expDel" data-id="${e.id}">Delete</button>` : ''}</div></article>`).join('') : '<div class="card empty">No expenses yet. Add the first one!</div>'),
+
+  balances: () => { const n = T.stats.net, mx = Math.max(1, ...Object.values(n).map(Math.abs)); return `<div class="card"><h3>Running balances</h3>${T.members.map(m => `<div class="bal"><span>${esc(m.name)}</span><div class="track"><i class="${n[m.id] < 0 ? 'neg' : 'pos'}" style="width:${Math.abs(n[m.id]) / mx * 100}%"></i></div><b class="${n[m.id] < 0 ? 'neg' : 'pos'}">${n[m.id] === 0 ? 'settled' : (n[m.id] > 0 ? 'gets ' : 'owes ') + fmt(Math.abs(n[m.id]))}</b></div>`).join('')}</div>${pays(T.closed ? 'Settlement plan' : 'If everyone settled today')}`; },
+
+  members: ed => `<div class="card"><h3>Invite</h3><p>Join code <b>${T.code}</b></p><button class="btn ghost" data-a="share">🔗 Copy invite link</button></div>
+    <div class="card"><h3>People</h3>${T.members.map(m => `<div class="pay"><span><b>${esc(m.name)}</b> ${m.role === 'admin' ? '<span class="pill">Admin</span>' : ''}<br><small>Joined ${m.joined}${m.left ? ' · left ' + m.left : ''}</small></span>
+    ${isAdm() && !T.closed ? (m.left ? `<button class="mini" data-a="rejoin" data-id="${m.id}">Re-activate</button>` : `<button class="mini" data-a="leave" data-id="${m.id}">Mark left</button>`) : ''}</div>`).join('')}</div>
+    ${isAdm() ? (T.closed ? '<button class="btn ghost" data-a="reopen">Re-open trip</button>' : '<button class="btn" data-a="closeTrip">🏁 Close trip &amp; settle</button>') : ''}`,
+
+  summary: () => { const s = T.stats, days = rng(), mx = Math.max(1, ...Object.values(s.day)), cm = Math.max(1, ...Object.values(s.cat)); return `
+    ${T.closed ? '' : '<div class="card mut">Trip still open. This is a live preview of the final analysis.</div>'}
+    <div class="card"><h3>Total trip cost</h3><h1>${fmt(s.total)}</h1></div>
+    <div class="card"><h3>Paid vs. consumed</h3><div style="overflow-x:auto"><table><tr><th></th><th>Paid</th><th>Consumed</th><th>Net</th></tr>${T.members.map(m => `<tr><td>${esc(m.name)}</td><td>${fmt(s.paid[m.id])}</td><td>${fmt(s.owed[m.id])}</td><td class="${s.net[m.id] < 0 ? 'neg' : 'pos'}">${fmt(s.net[m.id])}</td></tr>`).join('')}</table></div></div>
+    <div class="card"><h3>By category</h3>${Object.keys(CAT).filter(k => s.cat[k]).map(k => `<div class="hb"><span>${CAT[k]}</span><div><i style="width:${s.cat[k] / cm * 100}%"></i></div><b>${fmt(s.cat[k])}</b></div>`).join('') || '<p class="mut">No data</p>'}</div>
+    <div class="card"><h3>Day-wise spending</h3><div class="vb">${days.map((d, i) => `<div><small>${fmt(s.day[d] || 0)}</small><i style="height:${(s.day[d] || 0) / mx * 75}%"></i><small>${d.slice(5)}</small></div>`).join('')}</div></div>
+    ${pays(T.closed ? 'Settlement plan (minimum payments)' : 'Settlement preview')}`; }
+};
+function pays(title) { const l = T.stats.settlement; return `<div class="card"><h3>${title}</h3>${l.length ? l.map(p => `<div class="pay"><span>${esc(nm(p.from))} → ${esc(nm(p.to))}</span><b>${fmt(p.amount)}</b></div>`).join('') + `<p class="mut">${l.length} payment${l.length > 1 ? 's' : ''} to settle everything.</p>` : '<p class="mut">Everyone is settled up. 🎉</p>'}</div>`; }
+function rng() { const o = new Set(Object.keys(T.stats.day)); for (let d = new Date(T.start + 'T00:00:00Z'), i = 0; d <= new Date(T.end + 'T00:00:00Z') && i < 60; d = new Date(+d + 864e5), i++) o.add(d.toISOString().slice(0, 10)); return [...o].sort(); }
+
+function render() {
+  if (!T) return; const m = me(), ed = !!m && !T.closed;
+  $('#app').innerHTML = `<section class="card thead"><div><h1>${esc(T.name)} ${T.closed ? '<span class="pill">Closed</span>' : ''}</h1><p class="mut">${esc(T.origin)} → ${esc(T.destination)} · ${T.start} to ${T.end} · ${T.currency}</p></div><button class="btn ghost" data-a="share">🔗 ${T.code}</button></section>
+  ${m || T.closed ? '' : '<form class="card" id="joinMe"><b>Read-only view.</b> Join to add expenses and edit the route.<div class="row"><input name="name" placeholder="Your name" required><button class="btn" style="margin:0">Join trip</button></div></form>'}
+  <nav class="tabs">${Object.entries({ route: '🗺️ Route', expenses: '💸 Expenses', balances: '⚖️ Balances', members: '👥 People', summary: '📊 Summary' }).map(([k, v]) => `<button data-tab="${k}" class="${tab === k ? 'on' : ''}">${v}</button>`).join('')}</nav>
+  <section>${views[tab](ed)}</section>`;
+}
+
+function stopDlg(id, idx) {
+  const s = id ? T.stops.find(x => x.id === id) : {};
+  dlg(`<form id="stopF" data-id="${id || ''}" data-i="${idx ?? ''}"><h2>${id ? 'Edit' : 'Add'} stop</h2><label>Place<input name="name" required value="${esc(s.name)}"></label>
+  <div class="two"><label>Arrival<input type="datetime-local" name="arrive" value="${esc(s.arrive)}"></label><label>Departure<input type="datetime-local" name="depart" value="${esc(s.depart)}"></label></div>
+  <label>Duration of stay<input name="stay" placeholder="2 nights" value="${esc(s.stay)}"></label><label>Notes<textarea name="notes">${esc(s.notes)}</textarea></label>
+  <div class="row"><button type="button" class="btn ghost" data-a="close">Cancel</button><button class="btn">Save</button></div></form>`);
+}
+function expDlg() {
+  dlg(`<form id="expF"><h2>Add expense</h2><label>Title<input name="title" required placeholder="Dinner at…"></label>
+  <div class="two"><label>Amount (${T.currency})<input name="amount" type="number" step="0.01" min="0.01" inputmode="decimal" required></label><label>Date<input type="date" name="date" value="${today()}" required></label></div>
+  <div class="two"><label>Category<select name="category">${Object.entries(CAT).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label><label>Paid by<select name="paidBy">${T.members.map(x => `<option value="${x.id}" ${x.id === me().id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label></div>
+  <div class="two"><label>Split<select name="splitType"><option value="equal">Equally</option><option value="exact">Exact amounts</option></select></label><label class="chk"><input type="checkbox" name="fixed"> Pre-booked / fixed</label></div>
+  <div id="ppl"></div><div class="row"><button type="button" class="btn ghost" data-a="close">Cancel</button><button class="btn">Add</button></div></form>`); ppl();
+}
+function ppl() {
+  const f = $('#expF'), d = f.date.value, fx = f.fixed.checked;
+  $('#ppl').innerHTML = '<p class="mut">Split among</p>' + T.members.map(x => { const ok = elig(x, d); return `<label class="p ${ok ? '' : 'off'}"><input type="checkbox" value="${x.id}" ${ok || fx ? 'checked' : ''} ${ok || fx || isAdm() ? '' : 'disabled'}> ${esc(x.name)}${ok ? '' : ' <small>(not on trip this date)</small>'}<input class="ex" type="number" step="0.01" min="0" placeholder="0.00"></label>`; }).join('');
+}
+
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-a],[data-tab]'); if (!b) return;
+  if (b.dataset.tab) { tab = b.dataset.tab; return render(); }
+  const a = b.dataset.a, id = b.dataset.id, i = b.dataset.i === undefined ? undefined : +b.dataset.i, base = '/trips/' + code;
+  if (a === 'close') $('#dlg').close();
+  else if (a === 'share') { const u = location.origin + '/#/' + code; navigator.clipboard?.writeText(u); toast('Invite link copied: ' + u); }
+  else if (a === 'stopAdd') stopDlg(null, i);
+  else if (a === 'stopEdit') stopDlg(id);
+  else if (a === 'stopDel') { if (confirm('Remove this stop?')) act(`/stops/${id}`, { m: 'DELETE' }); }
+  else if (a === 'up' || a === 'dn') { const o = T.stops.map(s => s.id), j = a === 'up' ? i - 1 : i + 1;[o[i], o[j]] = [o[j], o[i]]; act('/stops/reorder', { m: 'POST', b: { order: o } }); }
+  else if (a === 'expAdd') expDlg();
+  else if (a === 'expDel') { if (confirm('Delete this expense?')) act(`/expenses/${id}`, { m: 'DELETE' }); }
+  else if (a === 'leave') { const d = prompt('Left the trip on (YYYY-MM-DD). They will not be charged after this date.', today()); if (d) act(`/members/${id}/leave`, { m: 'POST', b: { date: d } }); }
+  else if (a === 'rejoin') act(`/members/${id}/leave`, { m: 'POST', b: { date: null } });
+  else if (a === 'closeTrip') { if (confirm('Close the trip and lock expenses?')) { await act('/close', { m: 'POST' }); tab = 'summary'; render(); } }
+  else if (a === 'reopen') act('/reopen', { m: 'POST' });
+});
+document.addEventListener('change', e => {
+  const t = e.target;
+  if (t.dataset.a === 'mode') act(`/stops/${t.dataset.id}`, { m: 'PUT', b: { mode: t.value } });
+  else if (t.form?.id === 'expF') { if (t.name === 'splitType') t.form.classList.toggle('exact', t.value === 'exact'); else if (t.name === 'date' || t.name === 'fixed') ppl(); }
+});
+document.addEventListener('submit', async e => {
+  e.preventDefault(); const f = e.target, fd = Object.fromEntries(new FormData(f));
+  try {
+    if (f.id === 'newTrip') { const j = await api('/trips', { m: 'POST', b: { ...fd, today: today() } }); S[j.code] = j.member; localStorage.setItem('ts', JSON.stringify(S)); location.hash = '#/' + j.code; }
+    else if (f.id === 'joinTrip') location.hash = '#/' + fd.code.trim().toUpperCase();
+    else if (f.id === 'joinMe') { const j = await api(`/trips/${code}/join`, { m: 'POST', b: { name: fd.name, today: today() } }); S[code] = j.member; localStorage.setItem('ts', JSON.stringify(S)); load(true); }
+    else if (f.id === 'stopF') { const { id, i } = f.dataset; id ? act(`/stops/${id}`, { m: 'PUT', b: fd }) : act('/stops', { m: 'POST', b: { ...fd, index: i === '' ? undefined : +i } }); }
+    else if (f.id === 'expF') {
+      const shares = {}; f.querySelectorAll('.p').forEach(r => { if (r.querySelector('input').checked) shares[r.querySelector('input').value] = r.querySelector('.ex').value || 0; });
+      act('/expenses', { m: 'POST', b: { title: fd.title, amount: fd.amount, date: fd.date, category: fd.category, paidBy: fd.paidBy, splitType: fd.splitType, fixed: f.fixed.checked, force: isAdm(), participants: Object.keys(shares), shares } });
+    }
+  } catch {}
+});
+route();
+</script></body></html>
