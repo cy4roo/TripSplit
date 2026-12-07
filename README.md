@@ -24,18 +24,10 @@ open the site, enter join code _DEMO01_ in "Join with a code" to view a pre-fill
 - Zero external APIs, so nothing can fail from rate limits
 
 ## Tech stack
-Node.js + Express, JSON-file database (atomic write), vanilla JS/HTML/CSS (no build step, no CDN).
+Node.js + Express, MONGODB database, vanilla JS/HTML/CSS (no build step, no CDN).
 
-## Setup
-```bash
-npm install
-npm start              # http://localhost:3000
-```
-Env vars: `PORT`, `DATA_FILE` (see `.env.example`). No secrets or API keys are used.
-
-## Deploy (Render, free)
-New → Web Service → connect this repo → Build `npm install` → Start `npm start`.
-Free instances have an ephemeral disk: trips reset on redeploy (the demo trip is re-seeded). Attach a Render disk and set `DATA_FILE=/var/data/data.json` for permanence.
+## 
+Env vars: `PORT`, `DATA_FILE`, `MONGODB_URI` (see `.env.example`). No secrets or API keys are used.
 
 ## How the logic works (all deterministic code, no LLM)
 - **Money** is stored as integer minor units (paise/cents). Equal split = `floor(amount/n)` each, and the leftover units go 1 each to the first people, so shares always sum exactly to the total.
