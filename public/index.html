@@ -90,7 +90,6 @@ function home() {
   <div class="two"><label>Currency<select name="currency">${['INR', 'USD', 'EUR', 'GBP', 'AED', 'SGD'].map(c => `<option>${c}</option>`).join('')}</select></label><label>Your name<input name="admin" required></label></div>
   <button class="btn">Create trip</button></form>
   <div><form class="card" id="joinTrip"><h2>Join with a code</h2><label>Join code<input name="code" required placeholder="e.g. DEMO01"></label><button class="btn">Open trip</button>
-  <p class="mut">Or explore the <a href="#/DEMO01">pre-filled demo trip</a>.</p></form>
   ${mine.length ? `<div class="card"><h3>Your trips on this device</h3>${mine.map(c => `<p><a href="#/${c}">${c}</a></p>`).join('')}</div>` : ''}</div></div>`;
 }
 
