@@ -217,7 +217,7 @@ The application seeds a sample trip with the join code **`DEMO01`** when that co
 5. Review the pre-filled expenses and compare the participant lists for expenses from earlier and later in the trip.
 6. Create Trips to see the admin feature.
 The seeded sample contains the following itinerary and example activity:
-
+*Note:* The Number of member in the given journey may be different because of testing on the given sample.
 | Day | Stop / activity | Example |
 |---|---|---|
 | Day 1 | Delhi → Jaipur | Train journey; Jaipur hotel booking (₹9,000) and train tickets (₹3,600), shared by Aman, Riya and Karan. |
@@ -267,27 +267,22 @@ The following are known limitations of the current version and are documented he
 
 ## Screenshots
 
-_Add screenshots here before final submission. Suggested captures:_
+<img width="945" height="410" alt="image" src="https://github.com/user-attachments/assets/9cfba321-57a1-4544-bc27-2855a6ddefa3" />
 
-| Screenshot | What to capture | Suggested filename |
-|---|---|---|
-| Landing / login | TripSplit branding and login screen | `screenshots/login.png` |
-| Signup | Create-account form | `screenshots/signup.png` |
-| Dashboard | My Trips view showing a trip card | `screenshots/dashboard-my-trips.png` |
-| Create trip | Trip creation form with the main trip details | `screenshots/create-trip.png` |
-| Route planner | Multi-stop route with different travel modes | `screenshots/route-planner.png` |
-| Expense tracking | Expense list showing category, payer and split participants | `screenshots/expenses.png` |
-| Balances | Member-wise paid, consumed and net balance summary | `screenshots/balances.png` |
-| Settlement / analysis | Settlement suggestions and spending breakdown | `screenshots/settlement-analysis.png` |
-| Profile | Profile details and password controls | `screenshots/profile.png` |
+<img width="958" height="409" alt="image" src="https://github.com/user-attachments/assets/c47948a6-be83-4c81-86b8-fa1fb2b8a34b" />
 
-Once the images are added to a `screenshots/` folder in the repository, replace this note with Markdown image embeds, for example:
+<img width="944" height="412" alt="image" src="https://github.com/user-attachments/assets/4821ce14-7723-4530-8c8e-d8b184604b2e" />
 
-```md
-![TripSplit dashboard](screenshots/dashboard-my-trips.png)
-```
+<img width="944" height="412" alt="image" src="https://github.com/user-attachments/assets/baf702df-c8d7-4eb6-8799-14d240d8c427" />
 
----
+<img width="949" height="416" alt="image" src="https://github.com/user-attachments/assets/e313b256-e417-4b67-b350-5adfe5682931" />
+
+<img width="947" height="415" alt="image" src="https://github.com/user-attachments/assets/61fb32ea-bfaf-4ff4-894b-d550c3584a7b" />
+
+<img width="941" height="407" alt="image" src="https://github.com/user-attachments/assets/a46f501e-a44d-4985-8fc2-fcdb81b12c12" />
+
+<img width="944" height="407" alt="image" src="https://github.com/user-attachments/assets/44f3e443-b317-4ba6-be5c-533953df473c" />
+
 
 <p align="center">
   Built for collaborative travel planning · <a href="https://github.com/cy4roo/TripSplit">TripSplit on GitHub</a>
