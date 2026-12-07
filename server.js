@@ -1,0 +1,166 @@
+// TripSplit backend. All money logic is deterministic integer math (minor units, e.g. paise).
+const express = require('express'), fs = require('fs'), path = require('path'), crypto = require('crypto');
+const app = express();
+app.use(express.json({ limit: '100kb' }));
+app.use(express.static(path.join(__dirname, 'public')));
+
+const FILE = process.env.DATA_FILE || path.join(__dirname, 'data.json');
+let db = {};
+try { db = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch {}
+// Every write is a small, atomic, server-side mutation (Node is single-threaded), so two people
+// editing at once can never overwrite each other's data. `rev` lets clients detect changes.
+const save = t => { if (t) t.rev = (t.rev || 0) + 1; try { fs.writeFileSync(FILE + '.tmp', JSON.stringify(db)); fs.renameSync(FILE + '.tmp', FILE); } catch (e) { console.error('save failed', e.message); } };
+
+const uid = () => crypto.randomBytes(5).toString('hex');
+const today = () => new Date().toISOString().slice(0, 10);
+const isDate = s => /^\d{4}-\d{2}-\d{2}$/.test(s || '');
+const day = b => isDate(b && b.today) ? b.today : today();
+const str = (v, n = 200) => String(v ?? '').trim().slice(0, n);
+const MODES = ['car', 'bus', 'train', 'flight', 'bike', 'walk'];
+const CATS = ['stay', 'food', 'transport', 'activities', 'shopping', 'other'];
+const err = (m, status = 400) => Object.assign(new Error(m), { status });
+
+const mkMember = (name, role, joined) => ({ id: uid(), token: uid() + uid(), name: str(name, 40), role, joined, left: null });
+const mkStop = (o = {}) => ({ id: uid(), name: str(o.name, 80), arrive: str(o.arrive, 20), depart: str(o.depart, 20), stay: str(o.stay, 40), notes: str(o.notes, 500), mode: MODES.includes(o.mode) ? o.mode : 'car' });
+// A member is charged for an expense dated d only if d is within [joined, left].
+const elig = (m, d) => d >= m.joined && (!m.left || d <= m.left);
+
+// ---- money logic -------------------------------------------------------------------------
+function split(e) {
+  if (e.splitType === 'exact') return e.shares;
+  const n = e.participants.length, base = Math.floor(e.amount / n), rem = e.amount - base * n, out = {};
+  e.participants.forEach((id, i) => out[id] = base + (i < rem ? 1 : 0)); // leftover paise spread 1 each => sum is exact
+  return out;
+}
+function settle(net) {
+  const c = [], d = [];
+  for (const [k, v] of Object.entries(net)) { if (v > 0) c.push([k, v]); else if (v < 0) d.push([k, -v]); }
+  const out = [];
+  // Pass 1: pair debtor/creditor with identical amounts (1 payment clears 2 people).
+  for (const x of d) { const j = c.find(z => z[1] === x[1] && z[1] > 0); if (j && x[1] > 0) { out.push({ from: x[0], to: j[0], amount: x[1] }); j[1] = 0; x[1] = 0; } }
+  // Pass 2: greedy largest-debtor -> largest-creditor. Always <= n-1 payments; cycles (A->B->C->A) vanish because only net balances are used.
+  for (;;) {
+    const cs = c.filter(z => z[1] > 0), ds = d.filter(z => z[1] > 0);
+    if (!cs.length || !ds.length) break;
+    cs.sort((a, b) => b[1] - a[1]); ds.sort((a, b) => b[1] - a[1]);
+    const x = Math.min(cs[0][1], ds[0][1]);
+    out.push({ from: ds[0][0], to: cs[0][0], amount: x }); cs[0][1] -= x; ds[0][1] -= x;
+  }
+  return out;
+}
+function stats(t) {
+  const paid = {}, owed = {}, cat = {}, dayTotals = {}; let total = 0;
+  t.members.forEach(m => { paid[m.id] = 0; owed[m.id] = 0; });
+  for (const e of t.expenses) {
+    total += e.amount; paid[e.paidBy] += e.amount;
+    for (const [k, v] of Object.entries(split(e))) owed[k] += v;
+    cat[e.category] = (cat[e.category] || 0) + e.amount; dayTotals[e.date] = (dayTotals[e.date] || 0) + e.amount;
+  }
+  const net = {}; t.members.forEach(m => net[m.id] = paid[m.id] - owed[m.id]); // payer's own share cancels out automatically
+  return { total, paid, owed, net, cat, day: dayTotals, settlement: settle(net) };
+}
+const view = t => ({ ...t, members: t.members.map(({ token, ...m }) => m), stats: stats(t) });
+
+// ---- auth helpers ------------------------------------------------------------------------
+function need(req) {
+  const m = req.t.members.find(x => x.id === req.get('x-member') && x.token === req.get('x-token'));
+  if (!m) throw err('Join the trip to make changes', 401);
+  if (req.t.closed && !req.allowClosed) throw err('Trip is closed');
+  return m;
+}
+const admin = req => { if (need(req).role !== 'admin') throw err('Admin only', 403); };
+
+// ---- routes ------------------------------------------------------------------------------
+app.post('/api/trips', (req, res) => {
+  const b = req.body;
+  if (![b.name, b.origin, b.destination, b.admin].every(v => str(v)) || !isDate(b.start) || !isDate(b.end)) throw err('Name, origin, destination, dates and your name are required');
+  if (b.end < b.start) throw err('End date is before start date');
+  let code; do code = crypto.randomBytes(3).toString('hex').toUpperCase(); while (db[code]);
+  const d = day(b), m = mkMember(b.admin, 'admin', d > b.start ? d : b.start);
+  db[code] = { code, name: str(b.name, 80), origin: str(b.origin, 80), destination: str(b.destination, 80), start: b.start, end: b.end, currency: str(b.currency, 5) || 'INR', closed: false, members: [m], stops: [mkStop({ name: b.origin }), mkStop({ name: b.destination })], expenses: [] };
+  save(db[code]); res.json({ code, member: { id: m.id, token: m.token } });
+});
+
+app.use('/api/trips/:code', (req, res, next) => {
+  const t = db[req.params.code.toUpperCase()];
+  if (!t) return res.status(404).json({ error: 'Trip not found. Check the code.' });
+  req.t = t; next();
+});
+app.get('/api/trips/:code', (req, res) => res.json(view(req.t)));
+
+app.post('/api/trips/:code/join', (req, res) => {
+  const t = req.t; if (t.closed) throw err('Trip is closed');
+  if (!str(req.body.name)) throw err('Enter your name');
+  const d = day(req.body), m = mkMember(req.body.name, 'member', d > t.start ? d : t.start); // join date recorded here
+  t.members.push(m); save(t); res.json({ member: { id: m.id, token: m.token } });
+});
+app.post('/api/trips/:code/members/:mid/leave', (req, res) => {
+  admin(req); const m = req.t.members.find(x => x.id === req.params.mid); if (!m) throw err('No such member', 404);
+  m.left = isDate(req.body.date) ? req.body.date : null; save(req.t); res.json(view(req.t)); // null date = rejoin
+});
+app.post('/api/trips/:code/close', (req, res) => { admin(req); req.t.closed = true; save(req.t); res.json(view(req.t)); });
+app.post('/api/trips/:code/reopen', (req, res) => { req.allowClosed = true; admin(req); req.t.closed = false; save(req.t); res.json(view(req.t)); });
+
+app.post('/api/trips/:code/stops', (req, res) => {
+  need(req); const t = req.t, s = mkStop(req.body); if (!s.name) throw err('Place name required');
+  const i = Number.isInteger(req.body.index) ? Math.min(Math.max(req.body.index, 0), t.stops.length) : t.stops.length - 1;
+  t.stops.splice(i, 0, s); save(t); res.json(view(t));
+});
+app.post('/api/trips/:code/stops/reorder', (req, res) => {
+  need(req); const t = req.t, o = req.body.order;
+  if (!Array.isArray(o) || o.length !== t.stops.length || !t.stops.every(s => o.includes(s.id))) throw err('Route changed, refresh and retry');
+  t.stops = o.map(id => t.stops.find(s => s.id === id)); save(t); res.json(view(t));
+});
+app.put('/api/trips/:code/stops/:sid', (req, res) => {
+  need(req); const s = req.t.stops.find(x => x.id === req.params.sid); if (!s) throw err('Stop not found', 404);
+  const n = mkStop({ ...s, ...req.body }); if (!n.name) throw err('Place name required');
+  Object.assign(s, n, { id: s.id }); save(req.t); res.json(view(req.t));
+});
+app.delete('/api/trips/:code/stops/:sid', (req, res) => {
+  need(req); const t = req.t; if (t.stops.length <= 2) throw err('A route needs at least two stops');
+  t.stops = t.stops.filter(s => s.id !== req.params.sid); save(t); res.json(view(t));
+});
+
+app.post('/api/trips/:code/expenses', (req, res) => {
+  const m = need(req), t = req.t, b = req.body, amount = Math.round(Number(b.amount) * 100);
+  if (!str(b.title) || !(amount > 0)) throw err('Title and a positive amount are required');
+  if (!CATS.includes(b.category)) throw err('Pick a category');
+  if (!isDate(b.date)) throw err('Valid date required');
+  const payer = t.members.find(x => x.id === b.paidBy); if (!payer) throw err('Choose who paid');
+  const ids = [...new Set(b.participants || [])]; if (!ids.length) throw err('Select at least one person');
+  const fixed = !!b.fixed;
+  for (const id of ids) {
+    const p = t.members.find(x => x.id === id); if (!p) throw err('Unknown member');
+    // Late-joiner / early-leaver rule: only the admin (or a pre-booked cost with an explicit list) may include them.
+    if (!elig(p, b.date) && !fixed && !(m.role === 'admin' && b.force)) throw err(`${p.name} was not on the trip on ${b.date}. Only an admin can include them.`);
+  }
+  const e = { id: uid(), title: str(b.title, 80), amount, category: b.category, date: b.date, paidBy: payer.id, splitType: b.splitType === 'exact' ? 'exact' : 'equal', participants: ids, fixed, by: m.id, created: Date.now() };
+  if (e.splitType === 'exact') {
+    e.shares = {}; let sum = 0;
+    for (const id of ids) { const v = Math.round(Number(b.shares && b.shares[id] || 0) * 100); if (v < 0) throw err('Negative share'); e.shares[id] = v; sum += v; }
+    if (sum !== amount) throw err(`Exact amounts add up to ${sum / 100} but the expense is ${amount / 100}`);
+  }
+  t.expenses.push(e); save(t); res.json(view(t));
+});
+app.delete('/api/trips/:code/expenses/:eid', (req, res) => {
+  const m = need(req), e = req.t.expenses.find(x => x.id === req.params.eid); if (!e) throw err('Expense not found', 404);
+  if (m.role !== 'admin' && e.by !== m.id) throw err('Only the creator or an admin can delete this', 403);
+  req.t.expenses = req.t.expenses.filter(x => x !== e); save(req.t); res.json(view(req.t));
+});
+
+app.use((e, req, res, next) => res.status(e.status || 500).json({ error: e.message || 'Server error' }));
+
+// ---- pre-filled demo trip (the PDF's Rajasthan scenario) ---------------------------------
+if (!db.DEMO01) {
+  const A = mkMember('Aman', 'admin', '2026-12-01'), R = mkMember('Riya', 'member', '2026-12-01'), K = mkMember('Karan', 'member', '2026-12-01'), N = mkMember('Neha', 'member', '2026-12-04');
+  const x = (title, a, category, date, by, who, fixed) => ({ id: uid(), title, amount: a * 100, category, date, paidBy: by.id, splitType: 'equal', participants: who.map(w => w.id), fixed: !!fixed, by: by.id, created: Date.now() });
+  const three = [A, R, K], four = [A, R, K, N];
+  db.DEMO01 = { code: 'DEMO01', name: 'Rajasthan Trip', origin: 'Delhi', destination: 'Udaipur', start: '2026-12-01', end: '2026-12-06', currency: 'INR', closed: false, rev: 1, members: four,
+    stops: [['Delhi', 'train'], ['Jaipur', 'car'], ['Ajmer', 'car'], ['Pushkar', 'bus'], ['Udaipur', 'car']].map(([name, mode], i) => mkStop({ name, mode, stay: i && i < 4 ? '1 night' : '', arrive: `2026-12-0${i + 1}T09:00` })),
+    expenses: [
+      x('Jaipur hotel', 9000, 'stay', '2026-12-01', A, three, 1), x('Train tickets', 3600, 'transport', '2026-12-01', K, three, 1),
+      x('Dinner in Jaipur', 2400, 'food', '2026-12-02', R, three), x('Cab Jaipur to Ajmer', 3200, 'transport', '2026-12-03', A, three),
+      x('Scooter rental', 1200, 'transport', '2026-12-04', K, four), x('Pushkar cafe lunch', 1850, 'food', '2026-12-05', N, four), x('Udaipur boat ride', 2000, 'activities', '2026-12-06', R, four)] };
+  save();
+}
+app.listen(process.env.PORT || 3000, () => console.log('TripSplit running'));
