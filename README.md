@@ -264,7 +264,7 @@ The following are known limitations of the current version and are documented he
 - **Settlement optimality:** the current greedy debt simplification produces valid net settlements but is not guaranteed to find the mathematical minimum number of payments in every case.
 - **Synchronisation:** updates are periodically refreshed; there is no WebSocket-based instant sync.
 - **Concurrency:** same-trip requests are queued within a single running Node.js process. This is not a distributed lock across multiple server instances.
-
+- **TIME VALIDATION:** cannot verify if the trip planned exists in the past or not
 ## Screenshots
 
 <img width="945" height="410" alt="image" src="https://github.com/user-attachments/assets/9cfba321-57a1-4544-bc27-2855a6ddefa3" />
