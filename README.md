@@ -211,11 +211,11 @@ The application seeds a sample trip with the join code **`DEMO01`** when that co
 ### A. Inspect the pre-filled Rajasthan trip
 
 1. Open the [live application](https://tripsplit-2lli.onrender.com/).
-2. Create an account or log in.
+2. Log in with the account: Email - demo_try@gmail.com  password - demo0101.
 3. Open **Join a Trip** and enter the join code `DEMO01`.
 4. Open the Rajasthan Trip and inspect its route, member list, expenses and calculated balances.
 5. Review the pre-filled expenses and compare the participant lists for expenses from earlier and later in the trip.
-
+6. Create Trips to see the admin feature.
 The seeded sample contains the following itinerary and example activity:
 
 | Day | Stop / activity | Example |
