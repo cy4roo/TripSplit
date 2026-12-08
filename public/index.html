@@ -33,6 +33,8 @@ body.home main{max-width:none;padding:0}
 .gi{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);background:#000d;border:1px solid #555;border-radius:var(--r);padding:12px 16px;text-align:center;min-width:250px}.gi .row{margin-top:8px}.gi .btn{padding:9px 12px;font-size:14px}
 @media(max-width:760px){.gp{flex-direction:column}.gl{width:auto;padding:18px 16px}.gl h1{font-size:28px}.gs{min-height:62vh}}
 .topnav a{border:1px solid var(--ln);background:var(--card);color:var(--ink);border-radius:99px;padding:8px 13px;text-decoration:none}
+.mk{width:28px;height:28px;border-radius:50%;background:#111;color:#fff;display:grid;place-items:center;font:700 13px system-ui;border:2px solid #fff;box-shadow:0 1px 4px #0006}.md{width:26px;height:26px;border-radius:50%;background:#fff;display:grid;place-items:center;border:1px solid #111;font-size:14px}
+#map{height:min(62vh,480px);padding:0;position:relative;z-index:0;overflow:hidden;display:grid;place-items:center;color:var(--mut)}#map.leaflet-container{display:block}
 .fab{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:4;box-shadow:0 4px 14px #0004;background:var(--acc);color:var(--on-acc)}
 .bal{display:grid;grid-template-columns:90px 1fr 110px;gap:8px;align-items:center;margin:8px 0}.track{background:var(--bg);height:10px;border-radius:9px;overflow:hidden}.track i{display:block;height:100%;border-radius:9px}
 .pos{color:var(--ok)}.neg{color:var(--bad)}i.pos{background:var(--ok)}i.neg{background:var(--bad)}.bal b{text-align:right;font-size:13px}
@@ -88,7 +90,7 @@ async function load(first) {
   } catch (e) { if (first) $('#app').innerHTML = `<div class="card empty">${esc(e.message)}<p><a href="#/">Back to home</a></p></div>`; }
 }
 function route() {
-  const h = location.hash, m = h.match(/^#\/([A-Za-z0-9]{4,10})$/), authed = AUTH && USER; code = ''; T = null; stopGlobe(); document.body.classList.remove('home');
+  const h = location.hash, m = h.match(/^#\/([A-Za-z0-9]{4,10})$/), authed = AUTH && USER; code = ''; T = null; stopGlobe(); closeLive(); document.body.classList.remove('home');
   $('#account-nav').hidden = !authed;
   if (h === '#/login') return authed ? (location.hash = '#/trips') : authPage();
   if (h === '#/trips') return authed ? home() : (location.hash = '#/login');
@@ -96,11 +98,11 @@ function route() {
   if (h === '#/new') return authed ? newPg() : (location.hash = '#/login');
   if (!m) return landing();
   if (!authed) { sessionStorage.setItem('next', m[1].toUpperCase()); return authPage(); }
-  code = m[1].toUpperCase();
+  code = m[1].toUpperCase(); openLive(code);
   $('#app').innerHTML = '<div class="card empty"><div class="spin"></div>Loading trip…</div>'; load(true);
 }
 addEventListener('hashchange', route);
-setInterval(() => code && !document.hidden && load(), 4000); // refresh-based live sync
+setInterval(() => code && !document.hidden && load(), 15000); // safety-net refresh; live updates arrive instantly via server-sent events
 
 async function home() {
   code = ''; T = null;
@@ -122,6 +124,47 @@ function profilePage(){
 }
 function authPage(){ code=''; T=null; $('#account-nav').hidden=true; $('#app').innerHTML=`<section class="auth-wrap"><div class="hero"><h1>Welcome to TripSplit</h1><p class="mut">Sign in to manage your profile and all your trips.</p></div><div class="card"><nav class="topnav"><button data-auth-tab="login" class="${authTab==='login'?'on':''}">Log in</button><button data-auth-tab="signup" class="${authTab==='signup'?'on':''}">Create account</button></nav>${authTab==='signup'?`<form id="signupF"><label>Your name<input name="name" required minlength="2"></label><label>Email<input name="email" type="email" required autocomplete="email"></label><label>Password<input name="password" type="password" minlength="8" required autocomplete="new-password"></label><small>Use at least 8 characters.</small><button class="btn">Create account</button></form>`:`<form id="loginF"><label>Email<input name="email" type="email" required autocomplete="email"></label><label>Password<input name="password" type="password" required autocomplete="current-password"></label><button class="btn">Log in</button></form>`}</div></section>`; }
 let authTab='login';
+// ---------- Live sync (server-sent events) ----------
+let ES = null, live = false;
+const closeLive = () => { if (ES) { ES.close(); ES = null; } live = false; };
+const openLive = c => {
+  closeLive(); if (!window.EventSource) return; ES = new EventSource('/api/trips/' + c + '/events');
+  ES.onopen = () => { live = true; if (T && code === c) render(); };
+  ES.onmessage = () => { if (code === c) load(); };
+  ES.onerror = () => { live = false; };
+};
+// ---------- Travel-time estimates and route map ----------
+const SPD = { car: [55, 1.3], bus: [45, 1.35], train: [55, 1.25], flight: [750, 1], bike: [40, 1.3], walk: [5, 1.2] }; // [km/h, road factor]
+const hav = (a, b) => { const r = x => x * Math.PI / 180, q = Math.sin(r(b.lat - a.lat) / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(r(b.lon - a.lon) / 2) ** 2; return 12742 * Math.asin(Math.sqrt(q)); };
+const legInfo = (a, b, mode) => { const [v, f] = SPD[mode] || SPD.car, km = hav(a.geo, b.geo) * f; return { km, h: km / v + (mode === 'flight' ? 2.5 : 0) }; };
+const fmtH = h => { const m = Math.round(h * 60), d = Math.floor(m / 1440), hh = Math.floor(m % 1440 / 60), mm = m % 60; return ((d ? d + ' d ' : '') + (hh ? hh + ' h' : '') + (!d && mm ? ' ' + mm + ' min' : '')).trim() || '< 1 min'; };
+const legTxt = (a, b) => { if (!a.geo || !b.geo) return ''; const l = legInfo(a, b, a.mode); return `<small class="mut"> ≈ ${Math.round(l.km)} km · ~${fmtH(l.h)}</small>`; };
+function mapView() {
+  const gs = T.stops.filter(s => s.geo), miss = T.stops.length - gs.length; let km = 0, h = 0;
+  T.stops.slice(0, -1).forEach((s, i) => { const b = T.stops[i + 1]; if (s.geo && b.geo) { const l = legInfo(s, b, s.mode); km += l.km; h += l.h; } });
+  return `<div class="card"><h3>Route map</h3>${gs.length >= 2 ? `<p>Total ≈ <b>${Math.round(km)} km</b> · ≈ <b>${fmtH(h)}</b> of travel</p><p class="mut"><small>Estimates from straight-line distance and the travel mode of each leg.</small></p>` : '<p class="mut">Add at least two verified places to see the route.</p>'}${miss ? `<p class="mut"><small>${miss} stop(s) could not be placed on the map.</small></p>` : ''}</div><div id="map" class="card">Loading map…</div>`;
+}
+let MAP = null, leafP;
+const ensureLeaflet = () => window.L ? Promise.resolve() : leafP || (leafP = (async () => {
+  await new Promise(ok => { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css'; l.onload = l.onerror = ok; document.head.appendChild(l); });
+  await loadJs('https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js');
+})().catch(e => { leafP = null; throw e; }));
+async function drawMap() {
+  const el = $('#map'); if (!el) return;
+  try { await ensureLeaflet(); } catch { el.textContent = "Couldn't load the map. Check your connection."; return; }
+  if ($('#map') !== el || tab !== 'map') return;
+  const gs = T.stops.filter(s => s.geo); if (!gs.length) { el.textContent = 'No verified places to show yet.'; return; }
+  el.textContent = ''; if (MAP) MAP.remove(); MAP = L.map(el, { scrollWheelZoom: false });
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '© OpenStreetMap contributors' }).addTo(MAP);
+  const ic = (html, n) => L.divIcon({ className: '', html, iconSize: [n, n], iconAnchor: [n / 2, n / 2] });
+  T.stops.forEach((s, i) => {
+    if (s.geo) L.marker([s.geo.lat, s.geo.lon], { icon: ic(`<div class="mk">${i + 1}</div>`, 28) }).addTo(MAP).bindTooltip(s.name);
+    const b = T.stops[i + 1];
+    if (s.geo && b && b.geo) { const A = [s.geo.lat, s.geo.lon], B = [b.geo.lat, b.geo.lon]; L.polyline([A, B], { color: '#111', weight: 3, dashArray: '6 8' }).addTo(MAP); L.marker([(A[0] + B[0]) / 2, (A[1] + B[1]) / 2], { interactive: false, icon: ic(`<div class="md">${MODE[s.mode].split(' ')[0]}</div>`, 26) }).addTo(MAP); }
+  });
+  const pts = gs.map(s => [s.geo.lat, s.geo.lon]); pts.length > 1 ? MAP.fitBounds(pts, { padding: [40, 40] }) : MAP.setView(pts[0], 8);
+}
+
 // ---------- Landing page: pausable orbiting globe (d3 orthographic on canvas) ----------
 const GL = { id: 0 };
 const stopGlobe = () => { GL.id++; GL.ro && GL.ro.disconnect(); GL.spin = GL.back = null; };
@@ -227,17 +270,18 @@ async function suggest(id) {
   SUG[id] = { open: true, data, q: s.name }; if (T) render();
 }
 const views = {
+  map: () => mapView(),
   route: ed => (ed ? '<button class="btn" data-a="stopAdd">＋ Add stop</button>' : '') + T.stops.map((s, i) => `
     <article class="card stop"><div class="num">${i + 1}</div><div class="grow"><h3>${esc(s.name)} <small>${i === 0 ? 'Origin' : i === T.stops.length - 1 ? 'Destination' : 'Stop'}</small></h3>
     <p class="mut">${[s.arrive && 'Arrive ' + s.arrive.replace('T', ' '), s.depart && 'Depart ' + s.depart.replace('T', ' '), s.stay && 'Stay ' + s.stay].filter(Boolean).join(' · ') || 'No timings yet'}</p>${s.notes ? `<p style="white-space:pre-line">${esc(s.notes)}</p>` : ''}<button class="mini" data-a="sugg" data-id="${s.id}">💡 Places to visit</button></div>
     ${ed ? `<div class="acts"><button data-a="up" data-i="${i}" ${i ? '' : 'disabled'}>↑</button><button data-a="dn" data-i="${i}" ${i < T.stops.length - 1 ? '' : 'disabled'}>↓</button><button data-a="stopEdit" data-id="${s.id}">✏️</button><button data-a="stopDel" data-id="${s.id}">🗑️</button></div>` : ''}</article>
     ${sugPanel(s, ed)}
-    ${i < T.stops.length - 1 ? `<div class="leg">${ed ? `<select data-a="mode" data-id="${s.id}">${Object.entries(MODE).map(([k, v]) => `<option value="${k}" ${s.mode === k ? 'selected' : ''}>${v}</option>`).join('')}</select><button class="mini" data-a="stopAdd" data-i="${i + 1}">＋ stop here</button>` : `<span>${MODE[s.mode]}</span>`}</div>` : ''}`).join(''),
+    ${i < T.stops.length - 1 ? `<div class="leg">${ed ? `<select data-a="mode" data-id="${s.id}">${Object.entries(MODE).map(([k, v]) => `<option value="${k}" ${s.mode === k ? 'selected' : ''}>${v}</option>`).join('')}</select><button class="mini" data-a="stopAdd" data-i="${i + 1}">＋ stop here</button>` : `<span>${MODE[s.mode]}</span>`}${legTxt(s, T.stops[i + 1])}</div>` : ''}`).join(''),
 
   expenses: ed => (ed ? '<button class="btn fab" data-a="expAdd">＋ Add expense</button>' : '') + (T.expenses.length ? [...T.expenses].sort((a, b) => b.date.localeCompare(a.date) || b.created - a.created).map(e => `
     <article class="card exp"><div class="ico">${CAT[e.category].split(' ')[0]}</div><div class="grow"><b>${esc(e.title)}</b>${e.fixed ? ' <span class="pill">pre-booked</span>' : ''}
     <p class="mut">${e.date} · ${esc(nm(e.paidBy))} paid · ${e.splitType === 'exact' ? 'exact amounts' : 'equal'}: ${e.participants.map(nm).map(esc).join(', ')}</p></div>
-    <div class="amt">${fmt(e.amount)}${ed && (isAdm() || e.by === me().id) ? `<button class="mini" data-a="expDel" data-id="${e.id}">Delete</button>` : ''}</div></article>`).join('') : '<div class="card empty">No expenses yet. Add the first one!</div>'),
+    <div class="amt">${fmt(e.amount)}${ed && (isAdm() || e.by === me().id) ? `<button class="mini" data-a="expEdit" data-id="${e.id}">Edit</button><button class="mini" data-a="expDel" data-id="${e.id}">Delete</button>` : ''}</div></article>`).join('') : '<div class="card empty">No expenses yet. Add the first one!</div>'),
 
   balances: () => { const n = T.stats.net, mx = Math.max(1, ...Object.values(n).map(Math.abs)); return `<div class="card"><h3>Running balances</h3>${T.members.map(m => `<div class="bal"><span>${esc(m.name)}</span><div class="track"><i class="${n[m.id] < 0 ? 'neg' : 'pos'}" style="width:${Math.abs(n[m.id]) / mx * 100}%"></i></div><b class="${n[m.id] < 0 ? 'neg' : 'pos'}">${n[m.id] === 0 ? 'settled' : (n[m.id] > 0 ? 'gets ' : 'owes ') + fmt(Math.abs(n[m.id]))}</b></div>`).join('')}</div>${pays(T.closed ? 'Settlement plan' : 'If everyone settled today')}`; },
 
@@ -259,10 +303,11 @@ function rng() { const o = new Set(Object.keys(T.stats.day)); for (let d = new D
 
 function render() {
   if (!T) return; const m = me(), ed = !!m && !T.closed;
-  $('#app').innerHTML = `<section class="card thead"><div><h1>${esc(T.name)} ${T.closed ? '<span class="pill">Closed</span>' : ''}</h1><p class="mut">${esc(T.origin)} → ${esc(T.destination)} · ${T.start} to ${T.end} · ${T.currency}${T.country ? ' · 🌍 ' + esc(T.country) : ''}</p></div><button class="btn ghost" data-a="share">🔗 ${T.code}</button></section>
+  $('#app').innerHTML = `<section class="card thead"><div><h1>${esc(T.name)} ${T.closed ? '<span class="pill">Closed</span>' : ''} ${live ? '<span class="pill">● Live</span>' : ''}</h1><p class="mut">${esc(T.origin)} → ${esc(T.destination)} · ${T.start} to ${T.end} · ${T.currency}${T.country ? ' · 🌍 ' + esc(T.country) : ''}</p></div><button class="btn ghost" data-a="share">🔗 ${T.code}</button></section>
   ${m || T.closed ? '' : '<form class="card" id="joinMe"><b>You are not a member of this trip yet.</b><p class="mut">Join using your TripSplit account to add expenses and edit the route.</p><button class="btn">Join this trip</button></form>'}
-  <nav class="tabs">${Object.entries({ route: '🗺️ Route', expenses: '💸 Expenses', balances: '⚖️ Balances', members: '👥 People', summary: '📊 Summary' }).map(([k, v]) => `<button data-tab="${k}" class="${tab === k ? 'on' : ''}">${v}</button>`).join('')}</nav>
+  <nav class="tabs">${Object.entries({ route: '🗺️ Route', map: '📍 Map', expenses: '💸 Expenses', balances: '⚖️ Balances', members: '👥 People', summary: '📊 Summary' }).map(([k, v]) => `<button data-tab="${k}" class="${tab === k ? 'on' : ''}">${v}</button>`).join('')}</nav>
   <section>${views[tab](ed)}</section>`;
+  if (tab === 'map') drawMap(); else if (MAP) { MAP.remove(); MAP = null; }
 }
 
 function stopDlg(id, idx) {
@@ -272,16 +317,22 @@ function stopDlg(id, idx) {
   <label>Duration of stay<input name="stay" placeholder="2 nights" value="${esc(s.stay)}"></label><label>Notes<textarea name="notes">${esc(s.notes)}</textarea></label>
   <div class="row"><button type="button" class="btn ghost" data-a="close">Cancel</button><button class="btn">Save</button></div></form>`);
 }
-function expDlg() {
-  dlg(`<form id="expF"><h2>Add expense</h2><label>Title<input name="title" required placeholder="Dinner at…"></label>
+function expDlg(x) {
+  dlg(`<form id="expF" data-id="${x ? x.id : ''}"><h2>${x ? 'Edit' : 'Add'} expense</h2><label>Title<input name="title" required placeholder="Dinner at…"></label>
   <div class="two"><label>Amount (${T.currency})<input name="amount" type="number" step="0.01" min="0.01" inputmode="decimal" required></label><label>Date<input type="date" name="date" value="${today()}" required></label></div>
   <div class="two"><label>Category<select name="category">${Object.entries(CAT).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label><label>Paid by<select name="paidBy">${T.members.map(x => `<option value="${x.id}" ${x.id === me().id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label></div>
   <div class="two"><label>Split<select name="splitType"><option value="equal">Equally</option><option value="exact">Exact amounts</option></select></label><label class="chk"><input type="checkbox" name="fixed"> Pre-booked / fixed</label></div>
-  <div id="ppl"></div><div class="row"><button type="button" class="btn ghost" data-a="close">Cancel</button><button class="btn">Add</button></div></form>`); ppl();
+  <div id="ppl"></div><div class="row"><button type="button" class="btn ghost" data-a="close">Cancel</button><button class="btn">${x ? 'Save' : 'Add'}</button></div></form>`);
+  const f = $('#expF'), q = f.elements;
+  if (x) { q.title.value = x.title; q.amount.value = x.amount / 100; q.date.value = x.date; q.category.value = x.category; q.paidBy.value = x.paidBy; q.splitType.value = x.splitType; q.fixed.checked = x.fixed; }
+  ppl(x); f.classList.toggle('exact', q.splitType.value === 'exact');
 }
-function ppl() {
+function ppl(ex) {
   const f = $('#expF'), d = f.date.value, fx = f.fixed.checked;
-  $('#ppl').innerHTML = '<p class="mut">Split among</p>' + T.members.map(x => { const ok = elig(x, d); return `<label class="p ${ok ? '' : 'off'}"><input type="checkbox" value="${x.id}" ${ok || fx ? 'checked' : ''} ${ok || fx || isAdm() ? '' : 'disabled'}> ${esc(x.name)}${ok ? '' : ' <small>(not on trip this date)</small>'}<input class="ex" type="number" step="0.01" min="0" placeholder="0.00"></label>`; }).join('');
+  $('#ppl').innerHTML = '<p class="mut">Split among</p>' + T.members.map(x => {
+    const ok = elig(x, d), on = ex ? ex.participants.includes(x.id) : ok || fx, v = ex && ex.splitType === 'exact' && ex.shares && ex.shares[x.id] != null ? ex.shares[x.id] / 100 : '';
+    return `<label class="p ${ok ? '' : 'off'}"><input type="checkbox" value="${x.id}" ${on ? 'checked' : ''} ${ok || fx || isAdm() || on && ex ? '' : 'disabled'}> ${esc(x.name)}${ok ? '' : ' <small>(not on trip this date)</small>'}<input class="ex" type="number" step="0.01" min="0" placeholder="0.00" value="${v}"></label>`;
+  }).join('');
 }
 
 document.addEventListener('click', async e => {
@@ -298,6 +349,7 @@ document.addEventListener('click', async e => {
   else if (a === 'stopDel') { if (confirm('Remove this stop?')) act(`/stops/${id}`, { m: 'DELETE' }); }
   else if (a === 'up' || a === 'dn') { const o = T.stops.map(s => s.id), j = a === 'up' ? i - 1 : i + 1;[o[i], o[j]] = [o[j], o[i]]; act('/stops/reorder', { m: 'POST', b: { order: o } }); }
   else if (a === 'expAdd') expDlg();
+  else if (a === 'expEdit') expDlg(T.expenses.find(x => x.id === id));
   else if (a === 'expDel') { if (confirm('Delete this expense?')) act(`/expenses/${id}`, { m: 'DELETE' }); }
   else if (a === 'leave') { const d = prompt('Left the trip on (YYYY-MM-DD). They will not be charged after this date.', today()); if (d) act(`/members/${id}/leave`, { m: 'POST', b: { date: d } }); }
   else if (a === 'rejoin') act(`/members/${id}/leave`, { m: 'POST', b: { date: null } });
@@ -328,7 +380,7 @@ document.addEventListener('submit', async e => {
     else if (f.id === 'stopF') { const { id, i } = f.dataset; const ok = await (id ? act(`/stops/${id}`, { m: 'PUT', b: fd }) : act('/stops', { m: 'POST', b: { ...fd, index: i === '' ? undefined : +i } })); if (!ok) busy(f, false); }
     else if (f.id === 'expF') {
       const shares = {}; f.querySelectorAll('.p').forEach(r => { if (r.querySelector('input').checked) shares[r.querySelector('input').value] = r.querySelector('.ex').value || 0; });
-      act('/expenses', { m: 'POST', b: { title: fd.title, amount: fd.amount, date: fd.date, category: fd.category, paidBy: fd.paidBy, splitType: fd.splitType, fixed: f.fixed.checked, force: isAdm(), participants: Object.keys(shares), shares } });
+      act(f.dataset.id ? '/expenses/' + f.dataset.id : '/expenses', { m: f.dataset.id ? 'PUT' : 'POST', b: { title: fd.title, amount: fd.amount, date: fd.date, category: fd.category, paidBy: fd.paidBy, splitType: fd.splitType, fixed: f.fixed.checked, force: isAdm(), participants: Object.keys(shares), shares } });
     }
   } catch { if (bf) busy(f, false); }
 });
