@@ -1,6 +1,11 @@
 // TripSplit backend (MongoDB). All money logic is deterministic integer math (minor units, e.g. paise).
 const express = require('express'), path = require('path'), crypto = require('crypto'), bcrypt = require('bcryptjs'), jwt = require('jsonwebtoken'), { MongoClient, ObjectId } = require('mongodb');
 const app = express();
+app.set('trust proxy', 1); // Render sits behind one proxy, so req.ip is the real client
+app.use((req, res, next) => { res.set({ 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'same-origin' }); next(); });
+const hits = new Map(); // tiny in-memory rate limiter for sensitive endpoints
+const limit = (max, ms) => (req, res, next) => { const k = req.ip + req.baseUrl, now = Date.now(), h = hits.get(k); if (!h || now - h.t > ms) hits.set(k, { n: 1, t: now }); else if (++h.n > max) return res.status(429).json({ error: 'Too many attempts. Please wait a minute and try again.' }); next(); };
+setInterval(() => { const now = Date.now(); for (const [k, h] of hits) if (now - h.t > 6e4) hits.delete(k); }, 6e4).unref();
 app.use(express.json({ limit: '100kb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
@@ -14,51 +19,17 @@ const W = f => (req, res, next) => f(req, res, next).catch(next); // forwards as
 const uid = () => crypto.randomBytes(5).toString('hex');
 const today = () => new Date().toISOString().slice(0, 10);
 const isDate = s => /^\d{4}-\d{2}-\d{2}$/.test(s || '');
-const day = b => isDate(b && b.today) ? b.today : today();
+// The browser's local date is trusted only within one day of server time, so nobody can back-date a join to dodge the late-joiner rule.
+const day = b => isDate(b && b.today) && Math.abs(Date.parse(b.today) - Date.parse(today())) <= 864e5 ? b.today : today();
 const str = (v, n = 200) => String(v ?? '').trim().slice(0, n);
 const MODES = ['car', 'bus', 'train', 'flight', 'bike', 'walk'];
 const CATS = ['stay', 'food', 'transport', 'activities', 'shopping', 'other'];
 const err = (m, status = 400) => Object.assign(new Error(m), { status });
 
-const mkMember = (name, role, joined) => ({ id: uid(), token: uid() + uid(), name: str(name, 40), role, joined, left: null });
+const mkMember = (name, role, joined) => ({ id: uid(), token: uid() + uid(), name: str(name, 40), role, joined, joinedAt: new Date().toISOString(), left: null });
 const mkStop = (o = {}) => ({ id: uid(), name: str(o.name, 80), arrive: str(o.arrive, 20), depart: str(o.depart, 20), stay: str(o.stay, 40), notes: str(o.notes, 500), mode: MODES.includes(o.mode) ? o.mode : 'car' });
-// A member is charged for an expense dated d only if d is within [joined, left].
-const elig = (m, d) => d >= m.joined && (!m.left || d <= m.left);
+const { elig, split, settle, stats } = require('./money'); // money logic lives in money.js (unit-tested)
 
-// ---- money logic -------------------------------------------------------------------------
-function split(e) {
-  if (e.splitType === 'exact') return e.shares;
-  const n = e.participants.length, base = Math.floor(e.amount / n), rem = e.amount - base * n, out = {};
-  e.participants.forEach((id, i) => out[id] = base + (i < rem ? 1 : 0)); // leftover paise spread 1 each => sum is exact
-  return out;
-}
-function settle(net) {
-  const c = [], d = [];
-  for (const [k, v] of Object.entries(net)) { if (v > 0) c.push([k, v]); else if (v < 0) d.push([k, -v]); }
-  const out = [];
-  // Pass 1: pair debtor/creditor with identical amounts (1 payment clears 2 people).
-  for (const x of d) { const j = c.find(z => z[1] === x[1] && z[1] > 0); if (j && x[1] > 0) { out.push({ from: x[0], to: j[0], amount: x[1] }); j[1] = 0; x[1] = 0; } }
-  // Pass 2: greedy largest-debtor -> largest-creditor. Always <= n-1 payments; cycles vanish because only net balances are used.
-  for (;;) {
-    const cs = c.filter(z => z[1] > 0), ds = d.filter(z => z[1] > 0);
-    if (!cs.length || !ds.length) break;
-    cs.sort((a, b) => b[1] - a[1]); ds.sort((a, b) => b[1] - a[1]);
-    const x = Math.min(cs[0][1], ds[0][1]);
-    out.push({ from: ds[0][0], to: cs[0][0], amount: x }); cs[0][1] -= x; ds[0][1] -= x;
-  }
-  return out;
-}
-function stats(t) {
-  const paid = {}, owed = {}, cat = {}, dayTotals = {}; let total = 0;
-  t.members.forEach(m => { paid[m.id] = 0; owed[m.id] = 0; });
-  for (const e of t.expenses) {
-    total += e.amount; paid[e.paidBy] += e.amount;
-    for (const [k, v] of Object.entries(split(e))) owed[k] += v;
-    cat[e.category] = (cat[e.category] || 0) + e.amount; dayTotals[e.date] = (dayTotals[e.date] || 0) + e.amount;
-  }
-  const net = {}; t.members.forEach(m => net[m.id] = paid[m.id] - owed[m.id]); // payer's own share cancels out automatically
-  return { total, paid, owed, net, cat, day: dayTotals, settlement: settle(net) };
-}
 const view = t => { const { _id, ...rest } = t; return { ...rest, members: t.members.map(({ token, ...m }) => m), stats: stats(t) }; };
 
 // ---- auth helpers ------------------------------------------------------------------------
@@ -70,6 +41,7 @@ function need(req) {
 }
 const admin = req => { if (need(req).role !== 'admin') throw err('Admin only', 403); };
 
+app.use(['/api/auth/login', '/api/auth/signup', '/api/auth/change-password'], limit(10, 6e4));
 // ---- account authentication ---------------------------------------------------------------
 const JWT_SECRET = process.env.JWT_SECRET;
 if (!JWT_SECRET) console.warn('WARNING: JWT_SECRET is not set; authenticated routes will reject requests.');
@@ -137,6 +109,7 @@ const locks = new Map();
 // Live updates. Registered BEFORE the per-trip queue below so an open connection never blocks edits.
 app.get('/api/trips/:code/events', (req, res) => {
   const code = req.params.code.toUpperCase();
+  if ((sse.get(code) || { size: 0 }).size >= 100) return res.status(503).end(); // cap connections per trip
   res.set({ 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
   res.flushHeaders(); res.write('retry: 3000\n\n');
   if (!sse.has(code)) sse.set(code, new Set()); sse.get(code).add(res);
@@ -156,7 +129,7 @@ app.use('/api/trips/:code', async (req, res, next) => {
     req.t = t; next();
   } catch (e) { next(e); }
 });
-app.get('/api/trips/:code', (req, res) => res.json(view(req.t)));
+app.get('/api/trips/:code', auth, (req, res) => res.json(view(req.t)));
 
 app.post('/api/trips/:code/join', auth, W(async (req, res) => {
   const t = req.t; if (t.closed) throw err('Trip is closed');
