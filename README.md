@@ -241,6 +241,12 @@ TripSplit uses an interactive globe as its home-page experience.
 - Choose **Plan a Trip Here** to start creating a trip in the selected country.
 - A zoom-in introduction animation after login.
 
+### Immersive background:
+- A slowly rotating, zoomed-in globe sits behind every other page (it respects the device's reduced-motion setting)
+
+### Smarter travel times and transport: 
+-Every leg shows an estimated distance and time using a model per mode (route factor, distance-based speeds, airport time for flights, rest breaks, ferry boarding). The app also detects sea crossings on the world map, so driving, bus, train, bike or walking are blocked between places on different landmasses, and a ferry option is added for overseas legs
+
 ### User Accounts and Profiles
 
 - User registration and login.
