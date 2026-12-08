@@ -4,30 +4,31 @@
 <title>TripSplit</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%2290%22 font-size=%2290%22>🧭</text></svg>">
 <style>
-:root{--ink:#1a1446;--pri:#2b1d8f;--acc:#ff8a2b;--bg:#f6f5fb;--card:#fff;--mut:#6b6890;--ok:#12805c;--bad:#c53030;--ln:#e6e3f3;--r:14px}
-@media(prefers-color-scheme:dark){:root{--ink:#ece9ff;--bg:#110e2b;--card:#1b1740;--mut:#a39fd0;--ok:#4fd1a1;--bad:#ff8c8c;--ln:#2d2863}}
+:root{--ink:#111;--acc:#111;--on-acc:#fff;--bg:#f5f5f5;--card:#fff;--mut:#6b6b6b;--ok:#12805c;--bad:#c53030;--ln:#e2e2e2;--r:14px}
+@media(prefers-color-scheme:dark){:root{--ink:#f2f2f2;--acc:#f2f2f2;--on-acc:#111;--bg:#0a0a0a;--card:#151515;--mut:#9a9a9a;--ok:#4fd1a1;--bad:#ff8c8c;--ln:#2a2a2a}}
 *{box-sizing:border-box}body{margin:0;font:15px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;background:var(--bg);color:var(--ink)}
-header{background:#2b1d8f;color:#fff;padding:12px 16px;position:sticky;top:0;z-index:5;border-bottom:3px solid var(--acc)}
-header a{color:#fff;text-decoration:none;font-weight:800;font-size:20px}header b{color:var(--acc)}
+header{background:#000;color:#fff;padding:10px 16px;position:sticky;top:0;z-index:5;border-bottom:1px solid #333;display:flex;justify-content:space-between;align-items:center}
+header a{color:#fff;text-decoration:none;font-weight:800;font-size:20px}header b{color:#bbb;font-weight:600}
+.pf{width:38px;height:38px;border:1.5px solid #fff;border-radius:50%;display:inline-grid;place-items:center;padding:0}.pf:hover{background:#ffffff26}.pf[hidden]{display:none}
 main{max-width:860px;margin:0 auto;padding:14px 12px 90px}
 h1{margin:0;font-size:22px}h2{margin:0 0 10px;font-size:18px}h3{margin:0 0 6px;font-size:16px}p{margin:4px 0}small,.mut{color:var(--mut)}
 .card{background:var(--card);border:1px solid var(--ln);border-radius:var(--r);padding:14px;margin:10px 0;box-shadow:0 1px 3px #0001}
 .hero{padding:18px 4px}.hero h1{font-size:30px}.grid{display:grid;gap:12px}@media(min-width:700px){.grid{grid-template-columns:1fr 1fr}}
 label{display:block;font-size:13px;color:var(--mut);margin:8px 0}input,select,textarea{width:100%;padding:10px;border:1px solid var(--ln);border-radius:10px;font:inherit;background:var(--bg);color:var(--ink);margin-top:3px}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}.row{display:flex;gap:8px;margin-top:10px}.row>*{flex:1}
-.btn{background:#2b1d8f;color:#fff;border:0;border-radius:10px;padding:11px 16px;font:600 15px inherit;cursor:pointer;margin-top:8px}.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--ln)}
+.btn{background:var(--acc);color:var(--on-acc);border:0;border-radius:10px;padding:11px 16px;font:600 15px inherit;cursor:pointer;margin-top:8px}.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--ln)}
 .btn:hover{filter:brightness(1.15)}.mini,.acts button{background:var(--bg);color:var(--ink);border:1px solid var(--ln);border-radius:8px;padding:5px 9px;cursor:pointer;font:inherit}.mini:disabled,.acts button:disabled{opacity:.35}
 .thead{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}.thead .btn{margin:0}
-.pill{background:var(--acc);color:#241200;border-radius:99px;padding:1px 9px;font-size:12px;font-weight:700}
-.tabs{display:flex;gap:6px;overflow-x:auto;padding:4px 0}.tabs button{flex:none;border:1px solid var(--ln);background:var(--card);color:var(--ink);border-radius:99px;padding:8px 14px;font:inherit;cursor:pointer}.tabs .on{background:#2b1d8f;color:#fff;border-color:#2b1d8f}
-.stop,.exp{display:flex;gap:12px;align-items:center}.grow{flex:1;min-width:0}.num{width:34px;height:34px;border-radius:50%;background:var(--acc);color:#241200;display:grid;place-items:center;font-weight:800;flex:none}
+.pill{background:var(--acc);color:var(--on-acc);border-radius:99px;padding:1px 9px;font-size:12px;font-weight:700}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding:4px 0}.tabs button{flex:none;border:1px solid var(--ln);background:var(--card);color:var(--ink);border-radius:99px;padding:8px 14px;font:inherit;cursor:pointer}.tabs .on{background:var(--acc);color:var(--on-acc);border-color:var(--acc)}
+.stop,.exp{display:flex;gap:12px;align-items:center}.grow{flex:1;min-width:0}.num{width:34px;height:34px;border-radius:50%;background:var(--acc);color:var(--on-acc);display:grid;place-items:center;font-weight:800;flex:none}
 .acts{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}.leg{display:flex;gap:8px;align-items:center;margin:0 0 0 17px;padding:4px 0 4px 20px;border-left:3px dashed var(--acc)}.leg select{width:auto;margin:0;padding:6px}
 .ico{font-size:26px}.amt{text-align:right;font-weight:700;display:grid;gap:4px}.empty{text-align:center;color:var(--mut);padding:30px}
-.fab{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:4;box-shadow:0 4px 14px #0004;background:var(--acc);color:#241200}
+.fab{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:4;box-shadow:0 4px 14px #0004;background:var(--acc);color:var(--on-acc)}
 .bal{display:grid;grid-template-columns:90px 1fr 110px;gap:8px;align-items:center;margin:8px 0}.track{background:var(--bg);height:10px;border-radius:9px;overflow:hidden}.track i{display:block;height:100%;border-radius:9px}
 .pos{color:var(--ok)}.neg{color:var(--bad)}i.pos{background:var(--ok)}i.neg{background:var(--bad)}.bal b{text-align:right;font-size:13px}
 .hb{display:grid;grid-template-columns:90px 1fr 80px;gap:8px;align-items:center;margin:6px 0;font-size:13px}.hb i{display:block;height:14px;background:var(--acc);border-radius:7px}
-.vb{display:flex;align-items:flex-end;gap:6px;height:170px;overflow-x:auto;padding-top:8px}.vb div{flex:1;min-width:42px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;font-size:11px}.vb i{display:block;width:70%;background:#2b1d8f;border-radius:6px 6px 0 0;min-height:2px}
+.vb{display:flex;align-items:flex-end;gap:6px;height:170px;overflow-x:auto;padding-top:8px}.vb div{flex:1;min-width:42px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;font-size:11px}.vb i{display:block;width:70%;background:var(--acc);border-radius:6px 6px 0 0;min-height:2px}
 table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:7px 4px;border-bottom:1px solid var(--ln);text-align:right}td:first-child,th:first-child{text-align:left}
 .pay{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--ln)}
 dialog{border:0;border-radius:var(--r);padding:16px;width:min(480px,94vw);background:var(--card);color:var(--ink);max-height:92vh}dialog::backdrop{background:#0008}
@@ -35,10 +36,10 @@ dialog{border:0;border-radius:var(--r);padding:16px;width:min(480px,94vw);backgr
 .chk{display:flex;align-items:center;gap:6px;margin-top:26px}.chk input{width:auto;margin:0}
 #toast{position:fixed;top:64px;left:50%;transform:translate(-50%,-30px);background:#222;color:#fff;padding:10px 16px;border-radius:10px;opacity:0;transition:.25s;z-index:20;max-width:92vw;pointer-events:none}#toast.show{opacity:1;transform:translate(-50%,0)}
 .spin{width:28px;height:28px;border:4px solid var(--ln);border-top-color:var(--acc);border-radius:50%;margin:0 auto 10px;animation:s 1s linear infinite}@keyframes s{to{transform:rotate(360deg)}}
-.auth-wrap{max-width:440px;margin:34px auto}.auth-wrap .card{padding:20px}.topnav{display:flex;gap:7px;flex-wrap:wrap;margin:10px 0}.topnav button{border:1px solid var(--ln);background:var(--card);color:var(--ink);border-radius:99px;padding:8px 13px;font:inherit;cursor:pointer}.topnav button.on{background:#2b1d8f;color:#fff}.profile-line{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}.trip-card{display:block;color:inherit;text-decoration:none}.trip-card:hover{border-color:var(--acc)}
+.auth-wrap{max-width:440px;margin:34px auto}.auth-wrap .card{padding:20px}.topnav{display:flex;gap:7px;flex-wrap:wrap;margin:10px 0}.topnav button{border:1px solid var(--ln);background:var(--card);color:var(--ink);border-radius:99px;padding:8px 13px;font:inherit;cursor:pointer}.topnav button.on{background:var(--acc);color:var(--on-acc)}.profile-line{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}.trip-card{display:block;color:inherit;text-decoration:none}.trip-card:hover{border-color:var(--acc)}
 </style></head>
 <body>
-<header><a href="#/">Trip<b>Split</b></a><span id="account-nav" style="float:right;font-size:13px"></span></header>
+<header><a href="#/">Trip<b>Split</b></a><a id="account-nav" class="pf" href="#/profile" aria-label="Profile" title="Profile" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/></svg></a></header>
 <main id="app"></main>
 <dialog id="dlg"></dialog><div id="toast"></div>
 <script>
@@ -75,7 +76,9 @@ async function load(first) {
 }
 function route() {
   const m = location.hash.match(/^#\/([A-Za-z0-9]{4,10})/); code = m ? m[1].toUpperCase() : ''; T = null;
+  $('#account-nav').hidden = !(AUTH && USER);
   if (!AUTH || !USER) return authPage();
+  if (location.hash === '#/profile') return profilePage();
   if (!code) return home();
   $('#app').innerHTML = '<div class="card empty"><div class="spin"></div>Loading trip…</div>'; load(true);
 }
@@ -85,20 +88,23 @@ setInterval(() => code && !document.hidden && load(), 4000); // refresh-based li
 async function home() {
   code = ''; T = null;
   if (!AUTH || !USER) return authPage();
-  $('#account-nav').innerHTML = `${esc(USER.name)} · <a href="#/" style="color:#fff" data-home="profile">Profile</a> · <a href="#/" style="color:#fff" data-a="logout">Log out</a>`;
-  $('#app').innerHTML = `<section class="hero"><h1>Plan together.<br>Split fairly.</h1><p class="mut">Welcome back, ${esc(USER.name)}. Your trips, all in one place.</p></section>
-    <nav class="topnav"><button data-home="trips" class="${homeTab==='trips'?'on':''}">My Trips</button><button data-home="create" class="${homeTab==='create'?'on':''}">＋ Create Trip</button><button data-home="join" class="${homeTab==='join'?'on':''}">Join a Trip</button><button data-home="profile" class="${homeTab==='profile'?'on':''}">Profile</button></nav>
+  $('#account-nav').hidden = false;
+  $('#app').innerHTML = `<section class="hero"><h1>Plan together.<br>Split fairly.</h1><p class="mut">Your trips, all in one place.</p></section>
+    <nav class="topnav"><button data-home="trips" class="${homeTab==='trips'?'on':''}">My Trips</button><button data-home="create" class="${homeTab==='create'?'on':''}">＋ Create Trip</button><button data-home="join" class="${homeTab==='join'?'on':''}">Join a Trip</button></nav>
     <section id="home-content"><div class="card empty"><div class="spin"></div>Loading…</div></section>`;
   const el=$('#home-content');
   if(homeTab==='create') el.innerHTML=`<form class="card" id="newTrip"><h2>Create a trip</h2><label>Trip name<input name="name" required placeholder="Rajasthan Trip"></label><div class="two"><label>Origin<input name="origin" required></label><label>Destination<input name="destination" required></label></div><div class="two"><label>Start<input type="date" name="start" required value="${today()}"></label><label>End<input type="date" name="end" required value="${today()}"></label></div><label>Currency<select name="currency">${['INR','USD','EUR','GBP','AED','SGD'].map(c=>`<option>${c}</option>`).join('')}</select></label><button class="btn">Create trip</button></form>`;
   else if(homeTab==='join') el.innerHTML=`<form class="card" id="joinTrip"><h2>Join a trip</h2><p class="mut">Enter the invite code shared by your trip organiser.</p><label>Join code<input name="code" required placeholder="e.g. A1B2C3"></label><button class="btn">Find trip</button></form>`;
-  else if(homeTab==='profile') el.innerHTML=`<div class="card"><h2>Your profile</h2><p class="mut">Manage your TripSplit account.</p><form id="profileF"><label>Display name<input name="name" value="${esc(USER.name)}" required minlength="2"></label><label>Email<input value="${esc(USER.email)}" disabled></label><button class="btn">Save profile</button></form></div><div class="card"><h3>Change password</h3><form id="passwordF"><label>Current password<input type="password" name="oldPassword" required></label><label>New password<input type="password" name="newPassword" minlength="8" required></label><button class="btn">Update password</button></form></div><button class="btn ghost" data-a="logout">Log out</button>`;
   else {
     try { const j=await api('/me/trips'); myTrips=j.trips||[]; el.innerHTML=myTrips.length?myTrips.map(t=>`<a class="card trip-card" href="#/${t.code}"><div class="thead"><div><h3>${esc(t.name)}</h3><p class="mut">${esc(t.origin)} → ${esc(t.destination)}</p><small>${t.start} to ${t.end} · ${esc(t.myRole||'member')}</small></div><span class="pill">${t.closed?'Closed':'Open'}</span></div><p class="mut">Invite code: ${t.code}</p></a>`).join(''):'<div class="card empty">You are not part of any trips yet.<br>Use <b>Create Trip</b> or <b>Join a Trip</b> to get started.</div>'; }
     catch(e){el.innerHTML=`<div class="card">${esc(e.message)}</div>`;}
   }
 }
-function authPage(){ code=''; T=null; $('#account-nav').textContent=''; $('#app').innerHTML=`<section class="auth-wrap"><div class="hero"><h1>Welcome to TripSplit</h1><p class="mut">Sign in to manage your profile and all your trips.</p></div><div class="card"><nav class="topnav"><button data-auth-tab="login" class="${authTab==='login'?'on':''}">Log in</button><button data-auth-tab="signup" class="${authTab==='signup'?'on':''}">Create account</button></nav>${authTab==='signup'?`<form id="signupF"><label>Your name<input name="name" required minlength="2"></label><label>Email<input name="email" type="email" required autocomplete="email"></label><label>Password<input name="password" type="password" minlength="8" required autocomplete="new-password"></label><small>Use at least 8 characters.</small><button class="btn">Create account</button></form>`:`<form id="loginF"><label>Email<input name="email" type="email" required autocomplete="email"></label><label>Password<input name="password" type="password" required autocomplete="current-password"></label><button class="btn">Log in</button></form>`}</div></section>`; }
+function profilePage(){
+  code=''; T=null; if(!AUTH||!USER) return authPage(); $('#account-nav').hidden=false;
+  $('#app').innerHTML=`<p><a href="#/" class="mut">← Back to my trips</a></p><div class="card"><h2>Your profile</h2><p class="mut">Manage your TripSplit account.</p><form id="profileF"><label>Display name<input name="name" value="${esc(USER.name)}" required minlength="2"></label><label>Email<input value="${esc(USER.email)}" disabled></label><button class="btn">Save profile</button></form></div><div class="card"><h3>Change password</h3><form id="passwordF"><label>Current password<input type="password" name="oldPassword" required></label><label>New password<input type="password" name="newPassword" minlength="8" required></label><button class="btn">Update password</button></form></div><button class="btn ghost" data-a="logout">Log out</button>`;
+}
+function authPage(){ code=''; T=null; $('#account-nav').hidden=true; $('#app').innerHTML=`<section class="auth-wrap"><div class="hero"><h1>Welcome to TripSplit</h1><p class="mut">Sign in to manage your profile and all your trips.</p></div><div class="card"><nav class="topnav"><button data-auth-tab="login" class="${authTab==='login'?'on':''}">Log in</button><button data-auth-tab="signup" class="${authTab==='signup'?'on':''}">Create account</button></nav>${authTab==='signup'?`<form id="signupF"><label>Your name<input name="name" required minlength="2"></label><label>Email<input name="email" type="email" required autocomplete="email"></label><label>Password<input name="password" type="password" minlength="8" required autocomplete="new-password"></label><small>Use at least 8 characters.</small><button class="btn">Create account</button></form>`:`<form id="loginF"><label>Email<input name="email" type="email" required autocomplete="email"></label><label>Password<input name="password" type="password" required autocomplete="current-password"></label><button class="btn">Log in</button></form>`}</div></section>`; }
 let authTab='login';
 
 const views = {
@@ -190,7 +196,7 @@ document.addEventListener('submit', async e => {
     else if (f.id === 'newTrip') { const j = await api('/trips', { m: 'POST', b: { ...fd, today: today() } }); location.hash = '#/' + j.code; }
     else if (f.id === 'joinTrip') { const c=fd.code.trim().toUpperCase(); await api(`/trips/${c}/join`,{m:'POST',b:{today:today()}}); location.hash='#/'+c; }
     else if (f.id === 'joinMe') { await api(`/trips/${code}/join`, { m: 'POST', b: { today: today() } }); load(true); }
-    else if (f.id === 'profileF') { const j=await api('/auth/profile',{m:'PUT',b:fd}); USER=j.user; toast('Profile updated'); home(); }
+    else if (f.id === 'profileF') { const j=await api('/auth/profile',{m:'PUT',b:fd}); USER=j.user; toast('Profile updated'); profilePage(); }
     else if (f.id === 'passwordF') { await api('/auth/change-password',{m:'POST',b:fd}); toast('Password updated'); f.reset(); }
     else if (f.id === 'stopF') { const { id, i } = f.dataset; id ? act(`/stops/${id}`, { m: 'PUT', b: fd }) : act('/stops', { m: 'POST', b: { ...fd, index: i === '' ? undefined : +i } }); }
     else if (f.id === 'expF') {
