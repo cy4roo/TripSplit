@@ -206,6 +206,26 @@ app.delete('/api/trips/:code/expenses/:eid', auth, W(async (req, res) => {
   req.t.expenses = req.t.expenses.filter(x => x !== e); await save(req.t); res.json(view(req.t));
 }));
 
+// ---- place suggestions (free OpenStreetMap + Wikipedia, no API key; failures never affect the core app) ----
+const sugCache = new Map(); // place -> { t, data }, 24h
+const SIGHT = /temple|fort|palace|museum|lake|garden|market|beach|park|monument|mosque|church|cathedral|tower|bridge|ghat|cave|waterfall|zoo|gate|heritage|shrine|viewpoint|sanctuary|haveli|square|castle|falls|hill|reserve/i;
+const jget = async url => { const r = await fetch(url, { headers: { 'User-Agent': 'TripSplit/1.0 (hackathon project)' }, signal: AbortSignal.timeout(6000) }); if (!r.ok) throw new Error('upstream ' + r.status); return r.json(); };
+app.get('/api/suggest', auth, W(async (req, res) => {
+  const q = str(req.query.place, 80); if (q.length < 2) throw err('Place name required');
+  const key = q.toLowerCase(), hit = sugCache.get(key);
+  if (hit && Date.now() - hit.t < 864e5) return res.json(hit.data);
+  try {
+    const g = (await jget('https://nominatim.openstreetmap.org/search?format=json&limit=1&q=' + encodeURIComponent(q)))[0];
+    if (!g) return res.json({ places: [], note: `Couldn't find "${q}" on the map.` });
+    const w = await jget(`https://en.wikipedia.org/w/api.php?action=query&format=json&generator=geosearch&ggscoord=${g.lat}%7C${g.lon}&ggsradius=10000&ggslimit=20&prop=extracts&exintro=1&explaintext=1&exsentences=1&exlimit=max`);
+    const all = Object.values((w.query && w.query.pages) || {}).sort((a, b) => a.index - b.index).map(p => ({ title: p.title, blurb: str(p.extract, 160), url: 'https://en.wikipedia.org/?curid=' + p.pageid }));
+    const places = [...all.filter(p => SIGHT.test(p.title + ' ' + p.blurb)), ...all.filter(p => !SIGHT.test(p.title + ' ' + p.blurb))].slice(0, 8);
+    const data = { places, note: places.length ? '' : 'No nearby suggestions found for this place.' };
+    if (places.length) sugCache.set(key, { t: Date.now(), data });
+    res.json(data);
+  } catch (e) { res.json({ places: [], note: 'Suggestions are unavailable right now. Please try again later.' }); }
+}));
+
 app.use((e, req, res, next) => { if (!e.status) console.error(e); res.status(e.status || 500).json({ error: e.status ? e.message : 'Server error, please try again' }); });
 
 // ---- pre-filled demo trip (the PDF's Rajasthan scenario), created once if missing --------
