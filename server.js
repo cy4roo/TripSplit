@@ -122,9 +122,11 @@ app.post('/api/trips', auth, W(async (req, res) => {
   const b = req.body;
   if (![b.name, b.origin, b.destination].every(v => str(v)) || !isDate(b.start) || !isDate(b.end)) throw err('Trip name, origin, destination and valid dates are required');
   if (b.end < b.start) throw err('End date is before start date');
+  const og = await checkPlace(str(b.origin, 80)), dg = await checkPlace(str(b.destination, 80)), so = mkStop({ name: b.origin }), sd = mkStop({ name: b.destination });
+  if (og) so.geo = og; if (dg) sd.geo = dg;
   let code; do code = crypto.randomBytes(3).toString('hex').toUpperCase(); while (await trips.findOne({ _id: code }, { projection: { _id: 1 } }));
   const d = day(b), m = { ...mkMember(req.user.name, 'admin', d > b.start ? d : b.start), userId: String(req.user._id) };
-  await trips.insertOne({ _id: code, code, name: str(b.name, 80), origin: str(b.origin, 80), destination: str(b.destination, 80), start: b.start, end: b.end, currency: str(b.currency, 5) || 'INR', closed: false, rev: 1, members: [m], stops: [mkStop({ name: b.origin }), mkStop({ name: b.destination })], expenses: [] });
+  await trips.insertOne({ _id: code, code, name: str(b.name, 80), origin: str(b.origin, 80), destination: str(b.destination, 80), start: b.start, end: b.end, currency: str(b.currency, 5) || 'INR', closed: false, rev: 1, members: [m], stops: [so, sd], expenses: [] });
   res.json({ code, member: { id: m.id, token: m.token } });
 }));
 
@@ -161,6 +163,7 @@ app.post('/api/trips/:code/reopen', auth, W(async (req, res) => { req.allowClose
 
 app.post('/api/trips/:code/stops', auth, W(async (req, res) => {
   need(req); const t = req.t, s = mkStop(req.body); if (!s.name) throw err('Place name required');
+  const g = await checkPlace(s.name); if (g) s.geo = g;
   const i = Number.isInteger(req.body.index) ? Math.min(Math.max(req.body.index, 0), t.stops.length) : t.stops.length - 1;
   t.stops.splice(i, 0, s); await save(t); res.json(view(t));
 }));
@@ -172,7 +175,9 @@ app.post('/api/trips/:code/stops/reorder', auth, W(async (req, res) => {
 app.put('/api/trips/:code/stops/:sid', auth, W(async (req, res) => {
   need(req); const s = req.t.stops.find(x => x.id === req.params.sid); if (!s) throw err('Stop not found', 404);
   const n = mkStop({ ...s, ...req.body }); if (!n.name) throw err('Place name required');
-  Object.assign(s, n, { id: s.id }); await save(req.t); res.json(view(req.t));
+  const renamed = n.name.toLowerCase() !== s.name.toLowerCase(), g = renamed ? await checkPlace(n.name) : null;
+  Object.assign(s, n, { id: s.id }); if (renamed) { if (g) s.geo = g; else delete s.geo; }
+  await save(req.t); res.json(view(req.t));
 }));
 app.delete('/api/trips/:code/stops/:sid', auth, W(async (req, res) => {
   need(req); const t = req.t; if (t.stops.length <= 2) throw err('A route needs at least two stops');
@@ -206,6 +211,28 @@ app.delete('/api/trips/:code/expenses/:eid', auth, W(async (req, res) => {
   req.t.expenses = req.t.expenses.filter(x => x !== e); await save(req.t); res.json(view(req.t));
 }));
 
+// ---- real-place check: OpenStreetMap Nominatim (no API key). Unknown places are rejected; if the map service is down we don't block the app. ----
+const geoCache = new Map(); let geoQ = Promise.resolve();
+const GEO_OK = new Set(['place', 'boundary', 'tourism', 'natural', 'historic', 'railway', 'aeroway', 'leisure', 'waterway', 'amenity']);
+function geocode(q) {
+  const key = q.toLowerCase(); if (geoCache.has(key)) return Promise.resolve(geoCache.get(key));
+  const run = geoQ.then(async () => {
+    const r = (await jget('https://nominatim.openstreetmap.org/search?format=json&limit=3&addressdetails=1&q=' + encodeURIComponent(q))).find(x => GEO_OK.has(x.class));
+    const g = r ? { lat: +r.lat, lon: +r.lon, label: str(r.display_name, 160), country: (r.address && r.address.country) || '' } : null;
+    if (g) geoCache.set(key, g);
+    await new Promise(ok => setTimeout(ok, 1100)); // Nominatim allows 1 request per second
+    return g;
+  });
+  geoQ = run.catch(() => {}); return run;
+}
+async function checkPlace(name) {
+  try {
+    const g = await geocode(name);
+    if (!g) throw err(`"${name}" doesn't look like a real place. Try a city, town, landmark or station.`);
+    return g;
+  } catch (e) { if (e.status) throw e; return null; }
+}
+
 // ---- place suggestions (free OpenStreetMap + Wikipedia, no API key; failures never affect the core app) ----
 const sugCache = new Map(); // place -> { t, data }, 24h
 const SIGHT = /temple|fort|palace|museum|lake|garden|market|beach|park|monument|mosque|church|cathedral|tower|bridge|ghat|cave|waterfall|zoo|gate|heritage|shrine|viewpoint|sanctuary|haveli|square|castle|falls|hill|reserve/i;
@@ -215,7 +242,7 @@ app.get('/api/suggest', auth, W(async (req, res) => {
   const key = q.toLowerCase(), hit = sugCache.get(key);
   if (hit && Date.now() - hit.t < 864e5) return res.json(hit.data);
   try {
-    const g = (await jget('https://nominatim.openstreetmap.org/search?format=json&limit=1&q=' + encodeURIComponent(q)))[0];
+    const g = await geocode(q);
     if (!g) return res.json({ places: [], note: `Couldn't find "${q}" on the map.` });
     const w = await jget(`https://en.wikipedia.org/w/api.php?action=query&format=json&generator=geosearch&ggscoord=${g.lat}%7C${g.lon}&ggsradius=10000&ggslimit=20&prop=extracts&exintro=1&explaintext=1&exsentences=1&exlimit=max`);
     const all = Object.values((w.query && w.query.pages) || {}).sort((a, b) => a.index - b.index).map(p => ({ title: p.title, blurb: str(p.extract, 160), url: 'https://en.wikipedia.org/?curid=' + p.pageid }));
