@@ -140,9 +140,10 @@ GL.plan = name => {
 function newPg() {
   const c = sessionStorage.getItem('prefill');
   if (!c) { toast('Tap a country on the globe to start a trip'); return location.hash = '#/'; }
-  $('#app').innerHTML = `<p><a href="#/" class="mut">← Back to globe</a></p><form class="card" id="newTrip"><h2>🌍 Plan a trip to ${esc(c)}</h2><p class="mut">Origin, destination and every stop must be real places. We check them on the map.</p>
+  $('#app').innerHTML = `<p><a href="#/" class="mut">← Back to globe</a></p><form class="card" id="newTrip"><h2>🌍 Plan a trip in ${esc(c)}</h2><p class="mut">Choose any origin and destination, such as cities or towns inside ${esc(c)}. Every place is checked on the map.</p>
+  <input type="hidden" name="country" value="${esc(c)}">
   <label>Trip name<input name="name" required placeholder="${esc(c)} trip"></label>
-  <div class="two"><label>Origin<input name="origin" required placeholder="Where you start"></label><label>Destination<input name="destination" required value="${esc(c)}"></label></div>
+  <div class="two"><label>Origin<input name="origin" required placeholder="Where you start"></label><label>Destination<input name="destination" required placeholder="A place in ${esc(c)}"></label></div>
   <div class="two"><label>Start<input type="date" name="start" required value="${today()}"></label><label>End<input type="date" name="end" required value="${today()}"></label></div>
   <label>Currency<select name="currency">${['INR', 'USD', 'EUR', 'GBP', 'AED', 'SGD'].map(x => `<option>${x}</option>`).join('')}</select></label><button class="btn">Create trip</button></form>`;
 }
@@ -222,7 +223,7 @@ async function suggest(id) {
   if (c && c.open) { c.open = false; return render(); }                       // second click closes
   if (c && c.data && c.q === s.name) { c.open = true; return render(); }       // reuse loaded result
   SUG[id] = { open: true, loading: true, q: s.name }; render();
-  let data; try { data = await api('/suggest?place=' + encodeURIComponent(s.name), {}, true); } catch { data = { places: [], note: 'Suggestions are unavailable right now. Please try again later.' }; }
+  let data; try { data = await api('/suggest?place=' + encodeURIComponent(s.name) + (T.country ? '&country=' + encodeURIComponent(T.country) : ''), {}, true); } catch { data = { places: [], note: 'Suggestions are unavailable right now. Please try again later.' }; }
   SUG[id] = { open: true, data, q: s.name }; if (T) render();
 }
 const views = {
@@ -258,7 +259,7 @@ function rng() { const o = new Set(Object.keys(T.stats.day)); for (let d = new D
 
 function render() {
   if (!T) return; const m = me(), ed = !!m && !T.closed;
-  $('#app').innerHTML = `<section class="card thead"><div><h1>${esc(T.name)} ${T.closed ? '<span class="pill">Closed</span>' : ''}</h1><p class="mut">${esc(T.origin)} → ${esc(T.destination)} · ${T.start} to ${T.end} · ${T.currency}</p></div><button class="btn ghost" data-a="share">🔗 ${T.code}</button></section>
+  $('#app').innerHTML = `<section class="card thead"><div><h1>${esc(T.name)} ${T.closed ? '<span class="pill">Closed</span>' : ''}</h1><p class="mut">${esc(T.origin)} → ${esc(T.destination)} · ${T.start} to ${T.end} · ${T.currency}${T.country ? ' · 🌍 ' + esc(T.country) : ''}</p></div><button class="btn ghost" data-a="share">🔗 ${T.code}</button></section>
   ${m || T.closed ? '' : '<form class="card" id="joinMe"><b>You are not a member of this trip yet.</b><p class="mut">Join using your TripSplit account to add expenses and edit the route.</p><button class="btn">Join this trip</button></form>'}
   <nav class="tabs">${Object.entries({ route: '🗺️ Route', expenses: '💸 Expenses', balances: '⚖️ Balances', members: '👥 People', summary: '📊 Summary' }).map(([k, v]) => `<button data-tab="${k}" class="${tab === k ? 'on' : ''}">${v}</button>`).join('')}</nav>
   <section>${views[tab](ed)}</section>`;
