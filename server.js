@@ -22,7 +22,7 @@ const isDate = s => /^\d{4}-\d{2}-\d{2}$/.test(s || '');
 // The browser's local date is trusted only within one day of server time, so nobody can back-date a join to dodge the late-joiner rule.
 const day = b => isDate(b && b.today) && Math.abs(Date.parse(b.today) - Date.parse(today())) <= 864e5 ? b.today : today();
 const str = (v, n = 200) => String(v ?? '').trim().slice(0, n);
-const MODES = ['car', 'bus', 'train', 'flight', 'bike', 'walk'];
+const MODES = ['car', 'bus', 'train', 'flight', 'bike', 'walk', 'ferry'];
 const CATS = ['stay', 'food', 'transport', 'activities', 'shopping', 'other'];
 const err = (m, status = 400) => Object.assign(new Error(m), { status });
 
