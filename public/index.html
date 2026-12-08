@@ -24,6 +24,14 @@ label{display:block;font-size:13px;color:var(--mut);margin:8px 0}input,select,te
 .stop,.exp{display:flex;gap:12px;align-items:center}.grow{flex:1;min-width:0}.num{width:34px;height:34px;border-radius:50%;background:var(--acc);color:var(--on-acc);display:grid;place-items:center;font-weight:800;flex:none}
 .acts{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}.leg{display:flex;gap:8px;align-items:center;margin:0 0 0 17px;padding:4px 0 4px 20px;border-left:3px dashed var(--acc)}.leg select{width:auto;margin:0;padding:6px}
 .ico{font-size:26px}.amt{text-align:right;font-weight:700;display:grid;gap:4px}.empty{text-align:center;color:var(--mut);padding:30px}
+.sug{background:var(--bg);margin:-4px 0 8px 17px}.sug ul{margin:6px 0 0;padding-left:18px}.sug li{margin:8px 0}.sug a{color:var(--ink);font-weight:600}
+body.home main{max-width:none;padding:0}
+.gp{display:flex;min-height:calc(100vh - 60px);background:#000;color:#fff;overflow:hidden}
+.gl{width:min(330px,34%);padding:28px 24px;display:flex;flex-direction:column;gap:12px;justify-content:center;z-index:2}.gl h1{font-size:36px;line-height:1.1}.gl p{color:#aaa;margin:0}.gl small{color:#888}
+.gl .btn,.gi .btn{background:#fff;color:#000;margin:0;width:100%;text-align:center;text-decoration:none;display:block}.gl .btn.ghost,.gi .btn.ghost{background:transparent;color:#fff;border:1px solid #666}.gl .btn:hover,.gi .btn:hover{filter:none;opacity:.85}
+.gs{flex:1;position:relative;min-height:420px}.gs canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}#gmsg{position:absolute;inset:0;display:grid;place-items:center;color:#aaa;text-align:center;padding:20px}
+.gi{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);background:#000d;border:1px solid #555;border-radius:var(--r);padding:12px 16px;text-align:center;min-width:250px}.gi .row{margin-top:8px}.gi .btn{padding:9px 12px;font-size:14px}
+@media(max-width:760px){.gp{flex-direction:column}.gl{width:auto;padding:18px 16px}.gl h1{font-size:28px}.gs{min-height:62vh}}
 .fab{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:4;box-shadow:0 4px 14px #0004;background:var(--acc);color:var(--on-acc)}
 .bal{display:grid;grid-template-columns:90px 1fr 110px;gap:8px;align-items:center;margin:8px 0}.track{background:var(--bg);height:10px;border-radius:9px;overflow:hidden}.track i{display:block;height:100%;border-radius:9px}
 .pos{color:var(--ok)}.neg{color:var(--bad)}i.pos{background:var(--ok)}i.neg{background:var(--bad)}.bal b{text-align:right;font-size:13px}
@@ -75,11 +83,14 @@ async function load(first) {
   } catch (e) { if (first) $('#app').innerHTML = `<div class="card empty">${esc(e.message)}<p><a href="#/">Back to home</a></p></div>`; }
 }
 function route() {
-  const m = location.hash.match(/^#\/([A-Za-z0-9]{4,10})/); code = m ? m[1].toUpperCase() : ''; T = null;
-  $('#account-nav').hidden = !(AUTH && USER);
-  if (!AUTH || !USER) return authPage();
-  if (location.hash === '#/profile') return profilePage();
-  if (!code) return home();
+  const h = location.hash, m = h.match(/^#\/([A-Za-z0-9]{4,10})$/), authed = AUTH && USER; code = ''; T = null; stopGlobe(); document.body.classList.remove('home');
+  $('#account-nav').hidden = !authed;
+  if (h === '#/login') return authed ? (location.hash = '#/trips') : authPage();
+  if (h === '#/trips') return authed ? home() : (location.hash = '#/login');
+  if (h === '#/profile') return authed ? profilePage() : (location.hash = '#/login');
+  if (!m) return landing();
+  if (!authed) { sessionStorage.setItem('next', m[1].toUpperCase()); return authPage(); }
+  code = m[1].toUpperCase();
   $('#app').innerHTML = '<div class="card empty"><div class="spin"></div>Loading trip…</div>'; load(true);
 }
 addEventListener('hashchange', route);
@@ -93,7 +104,7 @@ async function home() {
     <nav class="topnav"><button data-home="trips" class="${homeTab==='trips'?'on':''}">My Trips</button><button data-home="create" class="${homeTab==='create'?'on':''}">＋ Create Trip</button><button data-home="join" class="${homeTab==='join'?'on':''}">Join a Trip</button></nav>
     <section id="home-content"><div class="card empty"><div class="spin"></div>Loading…</div></section>`;
   const el=$('#home-content');
-  if(homeTab==='create') el.innerHTML=`<form class="card" id="newTrip"><h2>Create a trip</h2><label>Trip name<input name="name" required placeholder="Rajasthan Trip"></label><div class="two"><label>Origin<input name="origin" required></label><label>Destination<input name="destination" required></label></div><div class="two"><label>Start<input type="date" name="start" required value="${today()}"></label><label>End<input type="date" name="end" required value="${today()}"></label></div><label>Currency<select name="currency">${['INR','USD','EUR','GBP','AED','SGD'].map(c=>`<option>${c}</option>`).join('')}</select></label><button class="btn">Create trip</button></form>`;
+  if(homeTab==='create') el.innerHTML=`<form class="card" id="newTrip"><h2>Create a trip</h2><label>Trip name<input name="name" required placeholder="Rajasthan Trip"></label><div class="two"><label>Origin<input name="origin" required></label><label>Destination<input name="destination" required value="${esc(prefill?.destination||'')}"></label></div><div class="two"><label>Start<input type="date" name="start" required value="${today()}"></label><label>End<input type="date" name="end" required value="${today()}"></label></div><label>Currency<select name="currency">${['INR','USD','EUR','GBP','AED','SGD'].map(c=>`<option>${c}</option>`).join('')}</select></label><button class="btn">Create trip</button></form>`;
   else if(homeTab==='join') el.innerHTML=`<form class="card" id="joinTrip"><h2>Join a trip</h2><p class="mut">Enter the invite code shared by your trip organiser.</p><label>Join code<input name="code" required placeholder="e.g. A1B2C3"></label><button class="btn">Find trip</button></form>`;
   else {
     try { const j=await api('/me/trips'); myTrips=j.trips||[]; el.innerHTML=myTrips.length?myTrips.map(t=>`<a class="card trip-card" href="#/${t.code}"><div class="thead"><div><h3>${esc(t.name)}</h3><p class="mut">${esc(t.origin)} → ${esc(t.destination)}</p><small>${t.start} to ${t.end} · ${esc(t.myRole||'member')}</small></div><span class="pill">${t.closed?'Closed':'Open'}</span></div><p class="mut">Invite code: ${t.code}</p></a>`).join(''):'<div class="card empty">You are not part of any trips yet.<br>Use <b>Create Trip</b> or <b>Join a Trip</b> to get started.</div>'; }
@@ -102,16 +113,109 @@ async function home() {
 }
 function profilePage(){
   code=''; T=null; if(!AUTH||!USER) return authPage(); $('#account-nav').hidden=false;
-  $('#app').innerHTML=`<p><a href="#/" class="mut">← Back to my trips</a></p><div class="card"><h2>Your profile</h2><p class="mut">Manage your TripSplit account.</p><form id="profileF"><label>Display name<input name="name" value="${esc(USER.name)}" required minlength="2"></label><label>Email<input value="${esc(USER.email)}" disabled></label><button class="btn">Save profile</button></form></div><div class="card"><h3>Change password</h3><form id="passwordF"><label>Current password<input type="password" name="oldPassword" required></label><label>New password<input type="password" name="newPassword" minlength="8" required></label><button class="btn">Update password</button></form></div><button class="btn ghost" data-a="logout">Log out</button>`;
+  $('#app').innerHTML=`<p><a href="#/trips" class="mut">← Back to my trips</a></p><div class="card"><h2>Your profile</h2><p class="mut">Manage your TripSplit account.</p><form id="profileF"><label>Display name<input name="name" value="${esc(USER.name)}" required minlength="2"></label><label>Email<input value="${esc(USER.email)}" disabled></label><button class="btn">Save profile</button></form></div><div class="card"><h3>Change password</h3><form id="passwordF"><label>Current password<input type="password" name="oldPassword" required></label><label>New password<input type="password" name="newPassword" minlength="8" required></label><button class="btn">Update password</button></form></div><button class="btn ghost" data-a="logout">Log out</button>`;
 }
 function authPage(){ code=''; T=null; $('#account-nav').hidden=true; $('#app').innerHTML=`<section class="auth-wrap"><div class="hero"><h1>Welcome to TripSplit</h1><p class="mut">Sign in to manage your profile and all your trips.</p></div><div class="card"><nav class="topnav"><button data-auth-tab="login" class="${authTab==='login'?'on':''}">Log in</button><button data-auth-tab="signup" class="${authTab==='signup'?'on':''}">Create account</button></nav>${authTab==='signup'?`<form id="signupF"><label>Your name<input name="name" required minlength="2"></label><label>Email<input name="email" type="email" required autocomplete="email"></label><label>Password<input name="password" type="password" minlength="8" required autocomplete="new-password"></label><small>Use at least 8 characters.</small><button class="btn">Create account</button></form>`:`<form id="loginF"><label>Email<input name="email" type="email" required autocomplete="email"></label><label>Password<input name="password" type="password" required autocomplete="current-password"></label><button class="btn">Log in</button></form>`}</div></section>`; }
 let authTab='login';
+// ---------- Landing page: pausable orbiting globe (d3 orthographic on canvas) ----------
+let prefill = null;
+const GL = { id: 0 };
+const stopGlobe = () => { GL.id++; GL.ro && GL.ro.disconnect(); GL.spin = GL.back = null; };
+const loadJs = u => new Promise((ok, no) => { const s = document.createElement('script'); s.src = u; s.onload = ok; s.onerror = no; document.head.appendChild(s); });
+let worldP;
+const loadWorld = () => worldP || (worldP = (async () => {
+  if (!window.d3) await loadJs('https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js');
+  if (!window.topojson) await loadJs('https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js');
+  return (await fetch('https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-110m.json')).json();
+})().catch(e => { worldP = null; throw e; }));
+GL.plan = name => {
+  prefill = { destination: name };
+  if (USER) { homeTab = 'create'; if (location.hash === '#/trips') home(); else location.hash = '#/trips'; }
+  else { authTab = 'signup'; toast('Create an account to plan your trip to ' + name); location.hash = '#/login'; }
+};
+function landing() {
+  document.body.classList.add('home'); const id = GL.id;
+  $('#app').innerHTML = `<div class="gp"><div class="gl"><h1>Trip<span style="color:#bbb">Split</span></h1><p><b>Plan together. Split fairly.</b></p><p>Spin the globe, pick a destination and plan the trip with your friends.</p>
+  ${USER ? '<a class="btn" href="#/trips">My trips →</a>' : '<button class="btn" data-a="gologin" data-t="login">Log in</button><button class="btn ghost" data-a="gologin" data-t="signup">Sign up</button>'}
+  <button class="btn ghost" id="gspin" data-a="gspin">⏸ Pause</button><small>Drag to spin · tap a country to zoom in</small></div>
+  <div class="gs" id="gs"><canvas id="gc"></canvas><div id="gmsg">Loading the world…</div></div></div>`;
+  loadWorld().then(w => { if (id === GL.id) startGlobe(w, id); }).catch(() => { const g = $('#gmsg'); if (g) g.textContent = "Couldn't load the globe (check your connection). You can still log in."; });
+}
+function startGlobe(world, id) {
+  const cv = $('#gc'); if (!cv) return; $('#gmsg').remove();
+  const ctx = cv.getContext('2d'), dpr = Math.min(devicePixelRatio || 1, 2);
+  const feats = topojson.feature(world, world.objects.countries).features, land = topojson.feature(world, world.objects.land), borders = topojson.mesh(world, world.objects.countries, (a, b) => a !== b);
+  const proj = d3.geoOrthographic().clipAngle(90).precision(.4), path = d3.geoPath(proj, ctx), grat = d3.geoGraticule10(), sph = { type: 'Sphere' };
+  const stars = Array.from({ length: 170 }, () => ({ x: Math.random(), y: Math.random(), r: Math.random() * 1.3 + .3, a: Math.random() * .6 + .2 }));
+  let W = 0, H = 0, base = 200, z = 1, rot = [20, -20], spin = true, drag = null, anim = null, sel = null, hov = null, last = performance.now();
+  const card = document.createElement('div'); card.className = 'gi'; card.hidden = true; $('#gs').appendChild(card);
+  const fit = () => { const r = cv.parentElement.getBoundingClientRect(); W = r.width; H = r.height; cv.width = W * dpr; cv.height = H * dpr; base = Math.min(W, H) * .42; };
+  GL.ro = new ResizeObserver(fit); GL.ro.observe(cv.parentElement); fit();
+  GL.spin = () => { spin = !spin; $('#gspin').textContent = spin ? '⏸ Pause' : '▶ Rotate'; };
+  const fly = (r1, z1, d = 1300) => { anim = { t0: performance.now(), d, r0: [...rot], r1, dl: ((r1[0] - rot[0] + 540) % 360) - 180, z0: z, z1 }; };
+  GL.back = () => { sel = null; card.hidden = true; fly([rot[0], rot[1]], 1, 1000); };
+  const pick = f => {
+    sel = f; const [lon, lat] = d3.geoCentroid(f), [[x0, y0], [x1, y1]] = d3.geoBounds(f);
+    let dx = x1 - x0; if (dx < 0) dx += 360;
+    const th = Math.min(Math.max(dx, y1 - y0, 2) / 2, 60) * Math.PI / 180;
+    fly([-lon, -lat], Math.min(Math.max(.62 * Math.min(W, H) / 2 / Math.sin(th) / base, 1.5), 14));
+    card.hidden = false; card.innerHTML = `<b style="font-size:18px">${esc(f.properties.name)}</b><div class="row"><button class="btn ghost" data-a="gback">← Globe</button><button class="btn" data-a="gplan" data-n="${esc(f.properties.name)}">Plan a trip here</button></div>`;
+  };
+  const at = (x, y) => { const p = proj.invert([x, y]); return p && !isNaN(p[0]) ? feats.find(f => d3.geoContains(f, p)) : null; };
+  const xy = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  cv.onpointerdown = e => { cv.setPointerCapture(e.pointerId); drag = { x: e.clientX, y: e.clientY, r: [...rot], moved: false }; cv.style.cursor = 'grabbing'; };
+  cv.onpointermove = e => {
+    if (drag) { const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (Math.hypot(dx, dy) > 4) drag.moved = true; if (drag.moved) { anim = null; const s = 60 / (base * z); rot = [drag.r[0] + dx * s, Math.max(-90, Math.min(90, drag.r[1] - dy * s))]; } }
+    else if (e.pointerType === 'mouse') { hov = at(...xy(e)); cv.style.cursor = hov ? 'pointer' : 'grab'; }
+  };
+  cv.onpointerup = e => { cv.style.cursor = 'grab'; const d = drag; drag = null; if (d && !d.moved) { const f = at(...xy(e)); if (f) pick(f); else if (sel) GL.back(); } };
+  cv.onpointerleave = () => { hov = null; };
+  const draw = () => {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+    for (const s of stars) { ctx.fillStyle = `rgba(255,255,255,${s.a})`; ctx.fillRect(s.x * W, s.y * H, s.r, s.r); }
+    const k = base * z, cx = W / 2, cy = H / 2; proj.translate([cx, cy]).scale(k).rotate([rot[0], rot[1], 0]);
+    let g = ctx.createRadialGradient(cx, cy, k * .96, cx, cy, k * 1.22); g.addColorStop(0, 'rgba(255,255,255,.22)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, k * 1.22, 0, 7); ctx.fill();
+    g = ctx.createRadialGradient(cx - k * .35, cy - k * .4, k * .1, cx, cy, k); g.addColorStop(0, '#2a2a2a'); g.addColorStop(1, '#040404');
+    ctx.beginPath(); path(sph); ctx.fillStyle = g; ctx.fill();
+    ctx.beginPath(); path(grat); ctx.strokeStyle = 'rgba(255,255,255,.07)'; ctx.lineWidth = .5; ctx.stroke();
+    ctx.beginPath(); path(land); ctx.fillStyle = '#303030'; ctx.fill();
+    if (hov && hov !== sel) { ctx.beginPath(); path(hov); ctx.fillStyle = '#707070'; ctx.fill(); }
+    if (sel) { ctx.beginPath(); path(sel); ctx.fillStyle = '#fff'; ctx.fill(); }
+    ctx.beginPath(); path(borders); ctx.strokeStyle = 'rgba(255,255,255,.3)'; ctx.lineWidth = .6; ctx.stroke();
+    ctx.beginPath(); path(sph); ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 1.2; ctx.stroke();
+  };
+  const tick = now => {
+    if (id !== GL.id) return; const dt = Math.min(now - last, 50); last = now;
+    if (anim) { const t = Math.min((now - anim.t0) / anim.d, 1), e = d3.easeCubicInOut(t); rot = [anim.r0[0] + anim.dl * e, anim.r0[1] + (anim.r1[1] - anim.r0[1]) * e]; z = anim.z0 + (anim.z1 - anim.z0) * e; if (t === 1) anim = null; }
+    else if (spin && !drag && !sel) rot[0] += dt * .008;
+    draw(); requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
 
+
+const SUG = {};
+function sugPanel(s, ed) {
+  const c = SUG[s.id]; if (!c || !c.open) return '';
+  if (c.loading) return '<div class="card sug"><div class="spin"></div><p class="mut" style="text-align:center">Finding places near ' + esc(s.name) + '…</p></div>';
+  const d = c.data;
+  return `<div class="card sug"><h3>Places to visit near ${esc(s.name)}</h3>${d.places.length ? `<ul>${d.places.map((p, k) => `<li><a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.title)}</a>${p.blurb ? ` <span class="mut">${esc(p.blurb)}</span>` : ''}${ed ? ` <button class="mini" data-a="sugAdd" data-id="${s.id}" data-k="${k}">＋ notes</button>` : ''}</li>`).join('')}</ul><p class="mut"><small>Suggestions from OpenStreetMap and Wikipedia.</small></p>` : `<p class="mut">${esc(d.note)}</p>`}</div>`;
+}
+async function suggest(id) {
+  const s = T.stops.find(x => x.id === id); if (!s) return; const c = SUG[id];
+  if (c && c.open) { c.open = false; return render(); }                       // second click closes
+  if (c && c.data && c.q === s.name) { c.open = true; return render(); }       // reuse loaded result
+  SUG[id] = { open: true, loading: true, q: s.name }; render();
+  let data; try { data = await api('/suggest?place=' + encodeURIComponent(s.name), {}, true); } catch { data = { places: [], note: 'Suggestions are unavailable right now. Please try again later.' }; }
+  SUG[id] = { open: true, data, q: s.name }; if (T) render();
+}
 const views = {
   route: ed => (ed ? '<button class="btn" data-a="stopAdd">＋ Add stop</button>' : '') + T.stops.map((s, i) => `
     <article class="card stop"><div class="num">${i + 1}</div><div class="grow"><h3>${esc(s.name)} <small>${i === 0 ? 'Origin' : i === T.stops.length - 1 ? 'Destination' : 'Stop'}</small></h3>
-    <p class="mut">${[s.arrive && 'Arrive ' + s.arrive.replace('T', ' '), s.depart && 'Depart ' + s.depart.replace('T', ' '), s.stay && 'Stay ' + s.stay].filter(Boolean).join(' · ') || 'No timings yet'}</p>${s.notes ? `<p>${esc(s.notes)}</p>` : ''}</div>
+    <p class="mut">${[s.arrive && 'Arrive ' + s.arrive.replace('T', ' '), s.depart && 'Depart ' + s.depart.replace('T', ' '), s.stay && 'Stay ' + s.stay].filter(Boolean).join(' · ') || 'No timings yet'}</p>${s.notes ? `<p style="white-space:pre-line">${esc(s.notes)}</p>` : ''}<button class="mini" data-a="sugg" data-id="${s.id}">💡 Places to visit</button></div>
     ${ed ? `<div class="acts"><button data-a="up" data-i="${i}" ${i ? '' : 'disabled'}>↑</button><button data-a="dn" data-i="${i}" ${i < T.stops.length - 1 ? '' : 'disabled'}>↓</button><button data-a="stopEdit" data-id="${s.id}">✏️</button><button data-a="stopDel" data-id="${s.id}">🗑️</button></div>` : ''}</article>
+    ${sugPanel(s, ed)}
     ${i < T.stops.length - 1 ? `<div class="leg">${ed ? `<select data-a="mode" data-id="${s.id}">${Object.entries(MODE).map(([k, v]) => `<option value="${k}" ${s.mode === k ? 'selected' : ''}>${v}</option>`).join('')}</select><button class="mini" data-a="stopAdd" data-i="${i + 1}">＋ stop here</button>` : `<span>${MODE[s.mode]}</span>`}</div>` : ''}`).join(''),
 
   expenses: ed => (ed ? '<button class="btn fab" data-a="expAdd">＋ Add expense</button>' : '') + (T.expenses.length ? [...T.expenses].sort((a, b) => b.date.localeCompare(a.date) || b.created - a.created).map(e => `
@@ -167,10 +271,10 @@ function ppl() {
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-a],[data-tab],[data-home],[data-auth-tab]'); if (!b) return;
   if (b.dataset.authTab) { authTab=b.dataset.authTab; return authPage(); }
-  if (b.dataset.home) { homeTab=b.dataset.home; if(location.hash!=='#/') location.hash='#/'; else home(); return; }
+  if (b.dataset.home) { homeTab=b.dataset.home; if(location.hash!=='#/trips') location.hash='#/trips'; else home(); return; }
   if (b.dataset.tab) { tab = b.dataset.tab; return render(); }
   const a = b.dataset.a, id = b.dataset.id, i = b.dataset.i === undefined ? undefined : +b.dataset.i, base = '/trips/' + code;
-  if(a==='logout'){AUTH='';USER=null;localStorage.removeItem('ts_auth');location.hash='#/';return authPage();}
+  if(a==='logout'){AUTH='';USER=null;localStorage.removeItem('ts_auth');if(location.hash==='#/') route(); else location.hash='#/'; return;}
   if (a === 'close') $('#dlg').close();
   else if (a === 'share') { const u = location.origin + '/#/' + code; navigator.clipboard?.writeText(u); toast('Invite link copied: ' + u); }
   else if (a === 'stopAdd') stopDlg(null, i);
@@ -183,6 +287,12 @@ document.addEventListener('click', async e => {
   else if (a === 'rejoin') act(`/members/${id}/leave`, { m: 'POST', b: { date: null } });
   else if (a === 'closeTrip') { if (confirm('Close the trip and lock expenses?')) { await act('/close', { m: 'POST' }); tab = 'summary'; render(); } }
   else if (a === 'reopen') act('/reopen', { m: 'POST' });
+  else if (a === 'sugg') suggest(id);
+  else if (a === 'gologin') { authTab = b.dataset.t; location.hash = '#/login'; }
+  else if (a === 'gspin') GL.spin?.();
+  else if (a === 'gback') GL.back?.();
+  else if (a === 'gplan') GL.plan(b.dataset.n);
+  else if (a === 'sugAdd') { const s = T.stops.find(x => x.id === id), p = SUG[id]?.data?.places[+b.dataset.k]; if (s && p) act(`/stops/${id}`, { m: 'PUT', b: { notes: (s.notes ? s.notes + '\n' : '') + '• ' + p.title } }); }
 });
 document.addEventListener('change', e => {
   const t = e.target;
@@ -192,8 +302,8 @@ document.addEventListener('change', e => {
 document.addEventListener('submit', async e => {
   e.preventDefault(); const f = e.target, fd = Object.fromEntries(new FormData(f));
   try {
-    if (f.id === 'signupF' || f.id === 'loginF') { const j=await api(f.id==='signupF'?'/auth/signup':'/auth/login',{m:'POST',b:fd}); AUTH=j.token; USER=j.user; localStorage.setItem('ts_auth',AUTH); location.hash='#/'; homeTab='trips'; home(); }
-    else if (f.id === 'newTrip') { const j = await api('/trips', { m: 'POST', b: { ...fd, today: today() } }); location.hash = '#/' + j.code; }
+    if (f.id === 'signupF' || f.id === 'loginF') { const j=await api(f.id==='signupF'?'/auth/signup':'/auth/login',{m:'POST',b:fd}); AUTH=j.token; USER=j.user; localStorage.setItem('ts_auth',AUTH); $('#account-nav').hidden = false; const nx = sessionStorage.getItem('next'); sessionStorage.removeItem('next'); homeTab = prefill ? 'create' : 'trips'; const tg = nx ? '#/' + nx : '#/trips'; if (location.hash === tg) route(); else location.hash = tg; }
+    else if (f.id === 'newTrip') { const j = await api('/trips', { m: 'POST', b: { ...fd, today: today() } }); prefill = null; location.hash = '#/' + j.code; }
     else if (f.id === 'joinTrip') { const c=fd.code.trim().toUpperCase(); await api(`/trips/${c}/join`,{m:'POST',b:{today:today()}}); location.hash='#/'+c; }
     else if (f.id === 'joinMe') { await api(`/trips/${code}/join`, { m: 'POST', b: { today: today() } }); load(true); }
     else if (f.id === 'profileF') { const j=await api('/auth/profile',{m:'PUT',b:fd}); USER=j.user; toast('Profile updated'); profilePage(); }
