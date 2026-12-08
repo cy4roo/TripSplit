@@ -599,6 +599,7 @@ The following limitations are present in the current version:
 
 - Place validation depends on OpenStreetMap data. Some obscure locations may not be recognized.
 - If the map service is unavailable, place validation is skipped rather than blocking the application.
+- The map only works when the date of arrival, departure etc. are filled and the places are verified place.
 - The globe uses relatively low-detail country shapes, making very small countries and islands harder to select.
 - Email verification and password reset functionality have not yet been implemented.
 - The free Render tier may put the server to sleep after inactivity, resulting in a longer first load.
