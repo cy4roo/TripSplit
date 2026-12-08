@@ -32,6 +32,7 @@ body.home main{max-width:none;padding:0}
 .gs{flex:1;position:relative;min-height:420px}.gs canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}#gmsg{position:absolute;inset:0;display:grid;place-items:center;color:#aaa;text-align:center;padding:20px}
 .gi{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);background:#000d;border:1px solid #555;border-radius:var(--r);padding:12px 16px;text-align:center;min-width:250px}.gi .row{margin-top:8px}.gi .btn{padding:9px 12px;font-size:14px}
 @media(max-width:760px){.gp{flex-direction:column}.gl{width:auto;padding:18px 16px}.gl h1{font-size:28px}.gs{min-height:62vh}}
+.topnav a{border:1px solid var(--ln);background:var(--card);color:var(--ink);border-radius:99px;padding:8px 13px;text-decoration:none}
 .fab{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:4;box-shadow:0 4px 14px #0004;background:var(--acc);color:var(--on-acc)}
 .bal{display:grid;grid-template-columns:90px 1fr 110px;gap:8px;align-items:center;margin:8px 0}.track{background:var(--bg);height:10px;border-radius:9px;overflow:hidden}.track i{display:block;height:100%;border-radius:9px}
 .pos{color:var(--ok)}.neg{color:var(--bad)}i.pos{background:var(--ok)}i.neg{background:var(--bad)}.bal b{text-align:right;font-size:13px}
@@ -58,7 +59,11 @@ const CAT = { stay: '🏨 Stay', food: '🍜 Food', transport: '🚕 Transport',
 let S = JSON.parse(localStorage.getItem('ts') || '{}'), code = '', T = null, tab = 'route', pend = false;
 let AUTH = localStorage.getItem('ts_auth') || '', USER = null, homeTab = 'trips', myTrips = [];
 const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
-const toast = m => { const t = $('#toast'); t.textContent = m; t.className = 'show'; clearTimeout(toast.h); toast.h = setTimeout(() => t.className = '', 3500); };
+const toast = m => {
+  const d = $('#dlg'); if (d.open) { let e = d.querySelector('.dlgerr'); if (!e) { e = document.createElement('p'); e.className = 'dlgerr'; e.style.cssText = 'color:var(--bad);font-weight:600'; (d.querySelector('form') || d).appendChild(e); } e.textContent = m; return; }
+  const t = $('#toast'); t.textContent = m; t.className = 'show'; clearTimeout(toast.h); toast.h = setTimeout(() => t.className = '', 3500);
+};
+const busy = (f, on) => { const b = f.querySelector('button:not([type=button])'); if (!b) return; if (on) { b.dataset.t = b.textContent; b.textContent = 'Checking…'; b.disabled = true; } else { b.textContent = b.dataset.t || b.textContent; b.disabled = false; } };
 const fmt = n => new Intl.NumberFormat('en-IN', { style: 'currency', currency: T?.currency || 'INR' }).format(n / 100);
 const me = () => T && T.members.find(m => m.userId === USER?.id);
 const isAdm = () => me()?.role === 'admin';
@@ -75,7 +80,7 @@ async function api(p, o = {}, silent) {
     return j;
   } catch (e) { if (!silent) toast(e.message === 'Failed to fetch' ? 'Network problem. Please try again.' : e.message); throw e; }
 }
-async function act(p, o) { try { T = await api('/trips/' + code + p, o); $('#dlg').open && $('#dlg').close(); pend = false; render(); } catch {} }
+async function act(p, o) { try { T = await api('/trips/' + code + p, o); $('#dlg').open && $('#dlg').close(); pend = false; render(); return true; } catch { return false; } }
 async function load(first) {
   try {
     const j = await api('/trips/' + code, {}, true);
@@ -88,6 +93,7 @@ function route() {
   if (h === '#/login') return authed ? (location.hash = '#/trips') : authPage();
   if (h === '#/trips') return authed ? home() : (location.hash = '#/login');
   if (h === '#/profile') return authed ? profilePage() : (location.hash = '#/login');
+  if (h === '#/new') return authed ? newPg() : (location.hash = '#/login');
   if (!m) return landing();
   if (!authed) { sessionStorage.setItem('next', m[1].toUpperCase()); return authPage(); }
   code = m[1].toUpperCase();
@@ -101,13 +107,12 @@ async function home() {
   if (!AUTH || !USER) return authPage();
   $('#account-nav').hidden = false;
   $('#app').innerHTML = `<section class="hero"><h1>Plan together.<br>Split fairly.</h1><p class="mut">Your trips, all in one place.</p></section>
-    <nav class="topnav"><button data-home="trips" class="${homeTab==='trips'?'on':''}">My Trips</button><button data-home="create" class="${homeTab==='create'?'on':''}">＋ Create Trip</button><button data-home="join" class="${homeTab==='join'?'on':''}">Join a Trip</button></nav>
+    <nav class="topnav"><button data-home="trips" class="${homeTab==='trips'?'on':''}">My Trips</button><button data-home="join" class="${homeTab==='join'?'on':''}">Join a Trip</button><a href="#/">🌍 Globe</a></nav>
     <section id="home-content"><div class="card empty"><div class="spin"></div>Loading…</div></section>`;
   const el=$('#home-content');
-  if(homeTab==='create') el.innerHTML=`<form class="card" id="newTrip"><h2>Create a trip</h2><label>Trip name<input name="name" required placeholder="Rajasthan Trip"></label><div class="two"><label>Origin<input name="origin" required></label><label>Destination<input name="destination" required value="${esc(prefill?.destination||'')}"></label></div><div class="two"><label>Start<input type="date" name="start" required value="${today()}"></label><label>End<input type="date" name="end" required value="${today()}"></label></div><label>Currency<select name="currency">${['INR','USD','EUR','GBP','AED','SGD'].map(c=>`<option>${c}</option>`).join('')}</select></label><button class="btn">Create trip</button></form>`;
-  else if(homeTab==='join') el.innerHTML=`<form class="card" id="joinTrip"><h2>Join a trip</h2><p class="mut">Enter the invite code shared by your trip organiser.</p><label>Join code<input name="code" required placeholder="e.g. A1B2C3"></label><button class="btn">Find trip</button></form>`;
+  if(homeTab==='join') el.innerHTML=`<form class="card" id="joinTrip"><h2>Join a trip</h2><p class="mut">Enter the invite code shared by your trip organiser.</p><label>Join code<input name="code" required placeholder="e.g. A1B2C3"></label><button class="btn">Find trip</button></form>`;
   else {
-    try { const j=await api('/me/trips'); myTrips=j.trips||[]; el.innerHTML=myTrips.length?myTrips.map(t=>`<a class="card trip-card" href="#/${t.code}"><div class="thead"><div><h3>${esc(t.name)}</h3><p class="mut">${esc(t.origin)} → ${esc(t.destination)}</p><small>${t.start} to ${t.end} · ${esc(t.myRole||'member')}</small></div><span class="pill">${t.closed?'Closed':'Open'}</span></div><p class="mut">Invite code: ${t.code}</p></a>`).join(''):'<div class="card empty">You are not part of any trips yet.<br>Use <b>Create Trip</b> or <b>Join a Trip</b> to get started.</div>'; }
+    try { const j=await api('/me/trips'); myTrips=j.trips||[]; el.innerHTML=myTrips.length?myTrips.map(t=>`<a class="card trip-card" href="#/${t.code}"><div class="thead"><div><h3>${esc(t.name)}</h3><p class="mut">${esc(t.origin)} → ${esc(t.destination)}</p><small>${t.start} to ${t.end} · ${esc(t.myRole||'member')}</small></div><span class="pill">${t.closed?'Closed':'Open'}</span></div><p class="mut">Invite code: ${t.code}</p></a>`).join(''):'<div class="card empty">You are not part of any trips yet.<br>Spin the <a href="#/"><b>globe</b></a> and tap a country to plan a trip, or use <b>Join a Trip</b>.</div>'; }
     catch(e){el.innerHTML=`<div class="card">${esc(e.message)}</div>`;}
   }
 }
@@ -118,7 +123,6 @@ function profilePage(){
 function authPage(){ code=''; T=null; $('#account-nav').hidden=true; $('#app').innerHTML=`<section class="auth-wrap"><div class="hero"><h1>Welcome to TripSplit</h1><p class="mut">Sign in to manage your profile and all your trips.</p></div><div class="card"><nav class="topnav"><button data-auth-tab="login" class="${authTab==='login'?'on':''}">Log in</button><button data-auth-tab="signup" class="${authTab==='signup'?'on':''}">Create account</button></nav>${authTab==='signup'?`<form id="signupF"><label>Your name<input name="name" required minlength="2"></label><label>Email<input name="email" type="email" required autocomplete="email"></label><label>Password<input name="password" type="password" minlength="8" required autocomplete="new-password"></label><small>Use at least 8 characters.</small><button class="btn">Create account</button></form>`:`<form id="loginF"><label>Email<input name="email" type="email" required autocomplete="email"></label><label>Password<input name="password" type="password" required autocomplete="current-password"></label><button class="btn">Log in</button></form>`}</div></section>`; }
 let authTab='login';
 // ---------- Landing page: pausable orbiting globe (d3 orthographic on canvas) ----------
-let prefill = null;
 const GL = { id: 0 };
 const stopGlobe = () => { GL.id++; GL.ro && GL.ro.disconnect(); GL.spin = GL.back = null; };
 const loadJs = u => new Promise((ok, no) => { const s = document.createElement('script'); s.src = u; s.onload = ok; s.onerror = no; document.head.appendChild(s); });
@@ -129,15 +133,25 @@ const loadWorld = () => worldP || (worldP = (async () => {
   return (await fetch('https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-110m.json')).json();
 })().catch(e => { worldP = null; throw e; }));
 GL.plan = name => {
-  prefill = { destination: name };
-  if (USER) { homeTab = 'create'; if (location.hash === '#/trips') home(); else location.hash = '#/trips'; }
+  sessionStorage.setItem('prefill', name);
+  if (USER) location.hash = '#/new';
   else { authTab = 'signup'; toast('Create an account to plan your trip to ' + name); location.hash = '#/login'; }
 };
+function newPg() {
+  const c = sessionStorage.getItem('prefill');
+  if (!c) { toast('Tap a country on the globe to start a trip'); return location.hash = '#/'; }
+  $('#app').innerHTML = `<p><a href="#/" class="mut">← Back to globe</a></p><form class="card" id="newTrip"><h2>🌍 Plan a trip to ${esc(c)}</h2><p class="mut">Origin, destination and every stop must be real places. We check them on the map.</p>
+  <label>Trip name<input name="name" required placeholder="${esc(c)} trip"></label>
+  <div class="two"><label>Origin<input name="origin" required placeholder="Where you start"></label><label>Destination<input name="destination" required value="${esc(c)}"></label></div>
+  <div class="two"><label>Start<input type="date" name="start" required value="${today()}"></label><label>End<input type="date" name="end" required value="${today()}"></label></div>
+  <label>Currency<select name="currency">${['INR', 'USD', 'EUR', 'GBP', 'AED', 'SGD'].map(x => `<option>${x}</option>`).join('')}</select></label><button class="btn">Create trip</button></form>`;
+}
+
 function landing() {
   document.body.classList.add('home'); const id = GL.id;
   $('#app').innerHTML = `<div class="gp"><div class="gl"><h1>Trip<span style="color:#bbb">Split</span></h1><p><b>Plan together. Split fairly.</b></p><p>Spin the globe, pick a destination and plan the trip with your friends.</p>
   ${USER ? '<a class="btn" href="#/trips">My trips →</a>' : '<button class="btn" data-a="gologin" data-t="login">Log in</button><button class="btn ghost" data-a="gologin" data-t="signup">Sign up</button>'}
-  <button class="btn ghost" id="gspin" data-a="gspin">⏸ Pause</button><small>Drag to spin · tap a country to zoom in</small></div>
+  <button class="btn ghost" id="gspin" data-a="gspin">⏸ Pause</button><small>Drag to spin · tap a country to plan a trip there</small></div>
   <div class="gs" id="gs"><canvas id="gc"></canvas><div id="gmsg">Loading the world…</div></div></div>`;
   loadWorld().then(w => { if (id === GL.id) startGlobe(w, id); }).catch(() => { const g = $('#gmsg'); if (g) g.textContent = "Couldn't load the globe (check your connection). You can still log in."; });
 }
@@ -191,6 +205,7 @@ function startGlobe(world, id) {
     else if (spin && !drag && !sel) rot[0] += dt * .008;
     draw(); requestAnimationFrame(tick);
   };
+  if (GL.intro) { GL.intro = false; z = .25; rot = [-80, -15]; fly([20, -20], 1, 2800); } // zoom-in intro after login
   requestAnimationFrame(tick);
 }
 
@@ -300,20 +315,21 @@ document.addEventListener('change', e => {
   else if (t.form?.id === 'expF') { if (t.name === 'splitType') t.form.classList.toggle('exact', t.value === 'exact'); else if (t.name === 'date' || t.name === 'fixed') ppl(); }
 });
 document.addEventListener('submit', async e => {
-  e.preventDefault(); const f = e.target, fd = Object.fromEntries(new FormData(f));
+  e.preventDefault(); const f = e.target, fd = Object.fromEntries(new FormData(f)), bf = f.id === 'stopF' || f.id === 'newTrip';
+  if (bf) busy(f, true);
   try {
-    if (f.id === 'signupF' || f.id === 'loginF') { const j=await api(f.id==='signupF'?'/auth/signup':'/auth/login',{m:'POST',b:fd}); AUTH=j.token; USER=j.user; localStorage.setItem('ts_auth',AUTH); $('#account-nav').hidden = false; const nx = sessionStorage.getItem('next'); sessionStorage.removeItem('next'); homeTab = prefill ? 'create' : 'trips'; const tg = nx ? '#/' + nx : '#/trips'; if (location.hash === tg) route(); else location.hash = tg; }
-    else if (f.id === 'newTrip') { const j = await api('/trips', { m: 'POST', b: { ...fd, today: today() } }); prefill = null; location.hash = '#/' + j.code; }
+    if (f.id === 'signupF' || f.id === 'loginF') { const j=await api(f.id==='signupF'?'/auth/signup':'/auth/login',{m:'POST',b:fd}); AUTH=j.token; USER=j.user; localStorage.setItem('ts_auth',AUTH); $('#account-nav').hidden = false; const nx = sessionStorage.getItem('next'); sessionStorage.removeItem('next'); homeTab = 'trips'; const pf = sessionStorage.getItem('prefill'); if (!nx && !pf) GL.intro = true; const tg = nx ? '#/' + nx : pf ? '#/new' : '#/'; if (location.hash === tg) route(); else location.hash = tg; }
+    else if (f.id === 'newTrip') { const j = await api('/trips', { m: 'POST', b: { ...fd, today: today() } }); sessionStorage.removeItem('prefill'); location.hash = '#/' + j.code; }
     else if (f.id === 'joinTrip') { const c=fd.code.trim().toUpperCase(); await api(`/trips/${c}/join`,{m:'POST',b:{today:today()}}); location.hash='#/'+c; }
     else if (f.id === 'joinMe') { await api(`/trips/${code}/join`, { m: 'POST', b: { today: today() } }); load(true); }
     else if (f.id === 'profileF') { const j=await api('/auth/profile',{m:'PUT',b:fd}); USER=j.user; toast('Profile updated'); profilePage(); }
     else if (f.id === 'passwordF') { await api('/auth/change-password',{m:'POST',b:fd}); toast('Password updated'); f.reset(); }
-    else if (f.id === 'stopF') { const { id, i } = f.dataset; id ? act(`/stops/${id}`, { m: 'PUT', b: fd }) : act('/stops', { m: 'POST', b: { ...fd, index: i === '' ? undefined : +i } }); }
+    else if (f.id === 'stopF') { const { id, i } = f.dataset; const ok = await (id ? act(`/stops/${id}`, { m: 'PUT', b: fd }) : act('/stops', { m: 'POST', b: { ...fd, index: i === '' ? undefined : +i } })); if (!ok) busy(f, false); }
     else if (f.id === 'expF') {
       const shares = {}; f.querySelectorAll('.p').forEach(r => { if (r.querySelector('input').checked) shares[r.querySelector('input').value] = r.querySelector('.ex').value || 0; });
       act('/expenses', { m: 'POST', b: { title: fd.title, amount: fd.amount, date: fd.date, category: fd.category, paidBy: fd.paidBy, splitType: fd.splitType, fixed: f.fixed.checked, force: isAdm(), participants: Object.keys(shares), shares } });
     }
-  } catch {}
+  } catch { if (bf) busy(f, false); }
 });
 (async()=>{ if(AUTH){try{const j=await api('/auth/me',{},true);USER=j.user;}catch{AUTH='';localStorage.removeItem('ts_auth');}} route(); })();
 </script></body></html>
