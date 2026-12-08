@@ -33,8 +33,12 @@ body.home main{max-width:none;padding:0}
 .gi{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);background:#000d;border:1px solid #555;border-radius:var(--r);padding:12px 16px;text-align:center;min-width:250px}.gi .row{margin-top:8px}.gi .btn{padding:9px 12px;font-size:14px}
 @media(max-width:760px){.gp{flex-direction:column}.gl{width:auto;padding:18px 16px}.gl h1{font-size:28px}.gs{min-height:62vh}}
 .topnav a{border:1px solid var(--ln);background:var(--card);color:var(--ink);border-radius:99px;padding:8px 13px;text-decoration:none}
-.mk{width:28px;height:28px;border-radius:50%;background:#111;color:#fff;display:grid;place-items:center;font:700 13px system-ui;border:2px solid #fff;box-shadow:0 1px 4px #0006}.md{width:26px;height:26px;border-radius:50%;background:#fff;display:grid;place-items:center;border:1px solid #111;font-size:14px}
-#map{height:min(62vh,480px);padding:0;position:relative;z-index:0;overflow:hidden;display:grid;place-items:center;color:var(--mut)}#map.leaflet-container{display:block}
+#bg{position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}body.home #bg{display:none}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}.gp :focus-visible{outline-color:#fff}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+.gsr{position:absolute;top:12px;left:50%;transform:translateX(-50%);width:min(340px,86%);z-index:3}.gsr input{width:100%;margin:0;padding:11px 16px;border-radius:99px;border:1px solid #777;background:#000c;color:#fff;font:inherit}.gsr input::placeholder{color:#aaa}
+#gl{list-style:none;margin:6px 0 0;padding:4px;background:#000e;border:1px solid #555;border-radius:14px;color:#fff}#gl li{padding:9px 12px;border-radius:10px;cursor:pointer}#gl li.on,#gl li:hover{background:#ffffff2e}
 .fab{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:4;box-shadow:0 4px 14px #0004;background:var(--acc);color:var(--on-acc)}
 .bal{display:grid;grid-template-columns:90px 1fr 110px;gap:8px;align-items:center;margin:8px 0}.track{background:var(--bg);height:10px;border-radius:9px;overflow:hidden}.track i{display:block;height:100%;border-radius:9px}
 .pos{color:var(--ok)}.neg{color:var(--bad)}i.pos{background:var(--ok)}i.neg{background:var(--bad)}.bal b{text-align:right;font-size:13px}
@@ -52,7 +56,7 @@ dialog{border:0;border-radius:var(--r);padding:16px;width:min(480px,94vw);backgr
 <body>
 <header><a href="#/">Trip<b>Split</b></a><a id="account-nav" class="pf" href="#/profile" aria-label="Profile" title="Profile" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/></svg></a></header>
 <main id="app"></main>
-<dialog id="dlg"></dialog><div id="toast"></div>
+<dialog id="dlg"></dialog><div id="toast" role="status" aria-live="polite"></div>
 <script>
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -124,6 +128,28 @@ function profilePage(){
 }
 function authPage(){ code=''; T=null; $('#account-nav').hidden=true; $('#app').innerHTML=`<section class="auth-wrap"><div class="hero"><h1>Welcome to TripSplit</h1><p class="mut">Sign in to manage your profile and all your trips.</p></div><div class="card"><nav class="topnav"><button data-auth-tab="login" class="${authTab==='login'?'on':''}">Log in</button><button data-auth-tab="signup" class="${authTab==='signup'?'on':''}">Create account</button></nav>${authTab==='signup'?`<form id="signupF"><label>Your name<input name="name" required minlength="2"></label><label>Email<input name="email" type="email" required autocomplete="email"></label><label>Password<input name="password" type="password" minlength="8" required autocomplete="new-password"></label><small>Use at least 8 characters.</small><button class="btn">Create account</button></form>`:`<form id="loginF"><label>Email<input name="email" type="email" required autocomplete="email"></label><label>Password<input name="password" type="password" required autocomplete="current-password"></label><button class="btn">Log in</button></form>`}</div></section>`; }
 let authTab='login';
+// ---------- Zoomed-in rotating globe behind every page except the home globe ----------
+function startBg() {
+  const cv = document.createElement('canvas'); cv.id = 'bg'; cv.setAttribute('aria-hidden', 'true'); document.body.prepend(cv);
+  loadWorld().then(world => {
+    const ctx = cv.getContext('2d'), land = topojson.feature(world, world.objects.land), borders = topojson.mesh(world, world.objects.countries, (a, b) => a !== b);
+    const proj = d3.geoOrthographic().clipAngle(90).precision(.7), path = d3.geoPath(proj, ctx), grat = d3.geoGraticule10();
+    let W = 0, H = 0, rot = 40, last = 0;
+    const draw = () => {
+      ctx.clearRect(0, 0, W, H); proj.translate([W / 2, H * .62]).scale(Math.max(W, H) * 1.05).rotate([rot, -28, 0]);
+      ctx.beginPath(); path(grat); ctx.strokeStyle = 'rgba(128,128,128,.14)'; ctx.lineWidth = .6; ctx.stroke();
+      ctx.beginPath(); path(land); ctx.fillStyle = 'rgba(128,128,128,.16)'; ctx.fill();
+      ctx.beginPath(); path(borders); ctx.strokeStyle = 'rgba(128,128,128,.3)'; ctx.lineWidth = .7; ctx.stroke();
+    };
+    const fit = () => { W = cv.width = innerWidth; H = cv.height = innerHeight; draw(); };
+    const tick = now => {
+      requestAnimationFrame(tick);
+      if (document.body.classList.contains('home') || document.hidden || now - last < 33) return; // idle on the home page / hidden tab; ~30 fps
+      rot += Math.min(now - last, 100) * .003; last = now; draw();
+    };
+    addEventListener('resize', fit); fit(); if (!RM) requestAnimationFrame(tick);
+  }).catch(() => {}); // decoration only: if the map data can't load, pages work as before
+}
 // ---------- Live sync (server-sent events) ----------
 let ES = null, live = false;
 const closeLive = () => { if (ES) { ES.close(); ES = null; } live = false; };
@@ -139,33 +165,14 @@ const hav = (a, b) => { const r = x => x * Math.PI / 180, q = Math.sin(r(b.lat -
 const legInfo = (a, b, mode) => { const [v, f] = SPD[mode] || SPD.car, km = hav(a.geo, b.geo) * f; return { km, h: km / v + (mode === 'flight' ? 2.5 : 0) }; };
 const fmtH = h => { const m = Math.round(h * 60), d = Math.floor(m / 1440), hh = Math.floor(m % 1440 / 60), mm = m % 60; return ((d ? d + ' d ' : '') + (hh ? hh + ' h' : '') + (!d && mm ? ' ' + mm + ' min' : '')).trim() || '< 1 min'; };
 const legTxt = (a, b) => { if (!a.geo || !b.geo) return ''; const l = legInfo(a, b, a.mode); return `<small class="mut"> ≈ ${Math.round(l.km)} km · ~${fmtH(l.h)}</small>`; };
-function mapView() {
-  const gs = T.stops.filter(s => s.geo), miss = T.stops.length - gs.length; let km = 0, h = 0;
-  T.stops.slice(0, -1).forEach((s, i) => { const b = T.stops[i + 1]; if (s.geo && b.geo) { const l = legInfo(s, b, s.mode); km += l.km; h += l.h; } });
-  return `<div class="card"><h3>Route map</h3>${gs.length >= 2 ? `<p>Total ≈ <b>${Math.round(km)} km</b> · ≈ <b>${fmtH(h)}</b> of travel</p><p class="mut"><small>Estimates from straight-line distance and the travel mode of each leg.</small></p>` : '<p class="mut">Add at least two verified places to see the route.</p>'}${miss ? `<p class="mut"><small>${miss} stop(s) could not be placed on the map.</small></p>` : ''}</div><div id="map" class="card">Loading map…</div>`;
-}
-let MAP = null, leafP;
-const ensureLeaflet = () => window.L ? Promise.resolve() : leafP || (leafP = (async () => {
-  await new Promise(ok => { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css'; l.onload = l.onerror = ok; document.head.appendChild(l); });
-  await loadJs('https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js');
-})().catch(e => { leafP = null; throw e; }));
-async function drawMap() {
-  const el = $('#map'); if (!el) return;
-  try { await ensureLeaflet(); } catch { el.textContent = "Couldn't load the map. Check your connection."; return; }
-  if ($('#map') !== el || tab !== 'map') return;
-  const gs = T.stops.filter(s => s.geo); if (!gs.length) { el.textContent = 'No verified places to show yet.'; return; }
-  el.textContent = ''; if (MAP) MAP.remove(); MAP = L.map(el, { scrollWheelZoom: false });
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '© OpenStreetMap contributors' }).addTo(MAP);
-  const ic = (html, n) => L.divIcon({ className: '', html, iconSize: [n, n], iconAnchor: [n / 2, n / 2] });
-  T.stops.forEach((s, i) => {
-    if (s.geo) L.marker([s.geo.lat, s.geo.lon], { icon: ic(`<div class="mk">${i + 1}</div>`, 28) }).addTo(MAP).bindTooltip(s.name);
-    const b = T.stops[i + 1];
-    if (s.geo && b && b.geo) { const A = [s.geo.lat, s.geo.lon], B = [b.geo.lat, b.geo.lon]; L.polyline([A, B], { color: '#111', weight: 3, dashArray: '6 8' }).addTo(MAP); L.marker([(A[0] + B[0]) / 2, (A[1] + B[1]) / 2], { interactive: false, icon: ic(`<div class="md">${MODE[s.mode].split(' ')[0]}</div>`, 26) }).addTo(MAP); }
-  });
-  const pts = gs.map(s => [s.geo.lat, s.geo.lon]); pts.length > 1 ? MAP.fitBounds(pts, { padding: [40, 40] }) : MAP.setView(pts[0], 8);
-}
 
 // ---------- Landing page: pausable orbiting globe (d3 orthographic on canvas) ----------
+const RM = matchMedia('(prefers-reduced-motion: reduce)').matches; // respect the "reduce motion" setting
+const MICRO = [['Singapore', 1.35, 103.82], ['Maldives', 3.2, 73.22], ['Malta', 35.94, 14.38], ['Monaco', 43.74, 7.42], ['Liechtenstein', 47.17, 9.55], ['San Marino', 43.94, 12.46], ['Vatican City', 41.9, 12.45], ['Andorra', 42.55, 1.58], ['Bahrain', 26.07, 50.56], ['Mauritius', -20.35, 57.55], ['Seychelles', -4.68, 55.49], ['Barbados', 13.19, -59.54], ['Saint Lucia', 13.91, -60.98], ['Grenada', 12.12, -61.68], ['Antigua and Barbuda', 17.06, -61.8], ['Saint Kitts and Nevis', 17.36, -62.78], ['Dominica', 15.41, -61.37], ['Saint Vincent and the Grenadines', 13.25, -61.2], ['Tonga', -21.18, -175.2], ['Samoa', -13.76, -172.1], ['Kiribati', 1.87, -157.4], ['Tuvalu', -7.11, 177.65], ['Nauru', -0.52, 166.93], ['Palau', 7.51, 134.58], ['Marshall Islands', 7.13, 171.18], ['Micronesia', 6.92, 158.16], ['Comoros', -11.88, 43.87], ['Cabo Verde', 16, -24], ['São Tomé and Príncipe', 0.19, 6.61], ['Hong Kong', 22.32, 114.17], ['Macau', 22.2, 113.55]]; // too small for the low-detail map, so they get a marker
+const FIX = { 'Dem. Rep. Congo': 'Democratic Republic of the Congo', 'Dominican Rep.': 'Dominican Republic', 'Central African Rep.': 'Central African Republic', 'S. Sudan': 'South Sudan', 'Eq. Guinea': 'Equatorial Guinea', 'Bosnia and Herz.': 'Bosnia and Herzegovina', 'W. Sahara': 'Western Sahara', 'Solomon Is.': 'Solomon Islands', 'Falkland Is.': 'Falkland Islands', 'N. Cyprus': 'Northern Cyprus', 'eSwatini': 'Eswatini', 'Fr. S. Antarctic Lands': 'French Southern Territories' };
+const EXTRA = { 'United States of America': 'usa us america', 'United Kingdom': 'uk britain england scotland wales', 'United Arab Emirates': 'uae emirates', 'Czechia': 'czech republic', 'Myanmar': 'burma', "Côte d'Ivoire": 'ivory coast', 'Eswatini': 'swaziland', 'North Macedonia': 'macedonia', 'Timor-Leste': 'east timor', 'Cabo Verde': 'cape verde', 'Vatican City': 'holy see' };
+const dn = f => FIX[f.properties.name] || f.properties.name;
+const norm = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 const GL = { id: 0 };
 const stopGlobe = () => { GL.id++; GL.ro && GL.ro.disconnect(); GL.spin = GL.back = null; };
 const loadJs = u => new Promise((ok, no) => { const s = document.createElement('script'); s.src = u; s.onload = ok; s.onerror = no; document.head.appendChild(s); });
@@ -195,25 +202,18 @@ function landing() {
   document.body.classList.add('home'); const id = GL.id;
   $('#app').innerHTML = `<div class="gp"><div class="gl"><h1>Trip<span style="color:#bbb">Split</span></h1><p><b>Plan together. Split fairly.</b></p><p>Spin the globe, pick a destination and plan the trip with your friends.</p>
   ${USER ? '<a class="btn" href="#/trips">My trips →</a>' : '<button class="btn" data-a="gologin" data-t="login">Log in</button><button class="btn ghost" data-a="gologin" data-t="signup">Sign up</button>'}
-  <button class="btn ghost" id="gspin" data-a="gspin">⏸ Pause</button><small>Drag to spin · tap a country to plan a trip there</small>
-  <a href="https://github.com/cy4roo/TripSplit"
-   target="_blank"
-   rel="noopener noreferrer"
-   style="color:#aaa;font-size:13px;margin-top:8px;">
-   &lt;/&gt; View Source Code on GitHub ↗
-  </a>
-  </div>
-  <div class="gs" id="gs"><canvas id="gc"></canvas><div id="gmsg">Loading the world…</div></div></div>`;
+  <button class="btn ghost" id="gspin" data-a="gspin">${RM ? '▶ Rotate' : '⏸ Pause'}</button><small>Drag to spin · tap a country to plan a trip there</small></div>
+  <div class="gs" id="gs"><canvas id="gc" role="img" aria-label="Interactive globe. Use the search box to choose a country."></canvas><div class="gsr"><label class="sr" for="gq">Search for a country</label><input id="gq" type="search" placeholder="Search a country…" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="gl" aria-autocomplete="list" disabled><ul id="gl" role="listbox" aria-label="Matching countries" hidden></ul></div><div id="gmsg">Loading the world…</div></div></div>`;
   loadWorld().then(w => { if (id === GL.id) startGlobe(w, id); }).catch(() => { const g = $('#gmsg'); if (g) g.textContent = "Couldn't load the globe (check your connection). You can still log in."; });
 }
 function startGlobe(world, id) {
   const cv = $('#gc'); if (!cv) return; $('#gmsg').remove();
   const ctx = cv.getContext('2d'), dpr = Math.min(devicePixelRatio || 1, 2);
   const feats = topojson.feature(world, world.objects.countries).features, land = topojson.feature(world, world.objects.land), borders = topojson.mesh(world, world.objects.countries, (a, b) => a !== b);
-  const proj = d3.geoOrthographic().clipAngle(90).precision(.4), path = d3.geoPath(proj, ctx), grat = d3.geoGraticule10(), sph = { type: 'Sphere' };
+  const proj = d3.geoOrthographic().clipAngle(90).precision(.4), path = d3.geoPath(proj, ctx).pointRadius(6), grat = d3.geoGraticule10(), sph = { type: 'Sphere' };
   const stars = Array.from({ length: 170 }, () => ({ x: Math.random(), y: Math.random(), r: Math.random() * 1.3 + .3, a: Math.random() * .6 + .2 }));
-  let W = 0, H = 0, base = 200, z = 1, rot = [20, -20], spin = true, drag = null, anim = null, sel = null, hov = null, last = performance.now();
-  const card = document.createElement('div'); card.className = 'gi'; card.hidden = true; $('#gs').appendChild(card);
+  let W = 0, H = 0, base = 200, z = 1, rot = [20, -20], spin = !RM, drag = null, anim = null, sel = null, hov = null, last = performance.now();
+  const card = document.createElement('div'); card.className = 'gi'; card.hidden = true; card.setAttribute('aria-live', 'polite'); $('#gs').appendChild(card);
   const fit = () => { const r = cv.parentElement.getBoundingClientRect(); W = r.width; H = r.height; cv.width = W * dpr; cv.height = H * dpr; base = Math.min(W, H) * .42; };
   GL.ro = new ResizeObserver(fit); GL.ro.observe(cv.parentElement); fit();
   GL.spin = () => { spin = !spin; $('#gspin').textContent = spin ? '⏸ Pause' : '▶ Rotate'; };
@@ -224,10 +224,23 @@ function startGlobe(world, id) {
     let dx = x1 - x0; if (dx < 0) dx += 360;
     const th = Math.min(Math.max(dx, y1 - y0, 2) / 2, 60) * Math.PI / 180;
     fly([-lon, -lat], Math.min(Math.max(.62 * Math.min(W, H) / 2 / Math.sin(th) / base, 1.5), 14));
-    card.hidden = false; card.innerHTML = `<b style="font-size:18px">${esc(f.properties.name)}</b><div class="row"><button class="btn ghost" data-a="gback">← Globe</button><button class="btn" data-a="gplan" data-n="${esc(f.properties.name)}">Plan a trip here</button></div>`;
+    card.hidden = false; card.innerHTML = `<b style="font-size:18px">${esc(dn(f))}</b><div class="row"><button class="btn ghost" data-a="gback">← Globe</button><button class="btn" data-a="gplan" data-n="${esc(dn(f))}">Plan a trip here</button></div>`;
   };
   const at = (x, y) => { const p = proj.invert([x, y]); return p && !isNaN(p[0]) ? feats.find(f => d3.geoContains(f, p)) : null; };
   const xy = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  // Country search (also the keyboard / screen-reader way to use the globe)
+  const items = [...feats.map(f => ({ name: dn(f), f })), ...MICRO.map(([n, lat, lon]) => ({ name: n, f: { type: 'Feature', properties: { name: n }, geometry: { type: 'Point', coordinates: [lon, lat] } } }))]
+    .map(o => ({ ...o, k: norm(o.name + ' ' + (EXTRA[o.name] || '')) })).sort((a, b) => a.name.localeCompare(b.name));
+  const q = $('#gq'), list = $('#gl'); let hits = [], cur = -1; q.disabled = false;
+  const show = () => { list.hidden = !hits.length; q.setAttribute('aria-expanded', String(!!hits.length)); q.setAttribute('aria-activedescendant', cur >= 0 ? 'go' + cur : ''); list.innerHTML = hits.map((o, i) => `<li role="option" id="go${i}" data-i="${i}" aria-selected="${i === cur}" class="${i === cur ? 'on' : ''}">${esc(o.name)}</li>`).join(''); };
+  const choose = o => { q.value = ''; hits = []; cur = -1; show(); q.blur(); pick(o.f); };
+  q.oninput = () => { const s = norm(q.value.trim()); hits = s ? [...items.filter(o => o.k.startsWith(s)), ...items.filter(o => !o.k.startsWith(s) && o.k.includes(s))].slice(0, 6) : []; cur = hits.length ? 0 : -1; show(); };
+  q.onkeydown = e => {
+    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && hits.length) { e.preventDefault(); cur = (cur + (e.key === 'ArrowDown' ? 1 : hits.length - 1)) % hits.length; show(); }
+    else if (e.key === 'Enter' && hits[cur]) { e.preventDefault(); choose(hits[cur]); }
+    else if (e.key === 'Escape') { hits = []; show(); }
+  };
+  list.onpointerdown = e => { const li = e.target.closest('li'); if (li) { e.preventDefault(); choose(hits[+li.dataset.i]); } };
   cv.onpointerdown = e => { cv.setPointerCapture(e.pointerId); drag = { x: e.clientX, y: e.clientY, r: [...rot], moved: false }; cv.style.cursor = 'grabbing'; };
   cv.onpointermove = e => {
     if (drag) { const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (Math.hypot(dx, dy) > 4) drag.moved = true; if (drag.moved) { anim = null; const s = 60 / (base * z); rot = [drag.r[0] + dx * s, Math.max(-90, Math.min(90, drag.r[1] - dy * s))]; } }
@@ -256,7 +269,7 @@ function startGlobe(world, id) {
     else if (spin && !drag && !sel) rot[0] += dt * .008;
     draw(); requestAnimationFrame(tick);
   };
-  if (GL.intro) { GL.intro = false; z = .25; rot = [-80, -15]; fly([20, -20], 1, 2800); } // zoom-in intro after login
+  if (GL.intro) { GL.intro = false; if (!RM) { z = .25; rot = [-80, -15]; fly([20, -20], 1, 2800); } } // zoom-in intro after login
   requestAnimationFrame(tick);
 }
 
@@ -277,11 +290,10 @@ async function suggest(id) {
   SUG[id] = { open: true, data, q: s.name }; if (T) render();
 }
 const views = {
-  map: () => mapView(),
   route: ed => (ed ? '<button class="btn" data-a="stopAdd">＋ Add stop</button>' : '') + T.stops.map((s, i) => `
     <article class="card stop"><div class="num">${i + 1}</div><div class="grow"><h3>${esc(s.name)} <small>${i === 0 ? 'Origin' : i === T.stops.length - 1 ? 'Destination' : 'Stop'}</small></h3>
     <p class="mut">${[s.arrive && 'Arrive ' + s.arrive.replace('T', ' '), s.depart && 'Depart ' + s.depart.replace('T', ' '), s.stay && 'Stay ' + s.stay].filter(Boolean).join(' · ') || 'No timings yet'}</p>${s.notes ? `<p style="white-space:pre-line">${esc(s.notes)}</p>` : ''}<button class="mini" data-a="sugg" data-id="${s.id}">💡 Places to visit</button></div>
-    ${ed ? `<div class="acts"><button data-a="up" data-i="${i}" ${i ? '' : 'disabled'}>↑</button><button data-a="dn" data-i="${i}" ${i < T.stops.length - 1 ? '' : 'disabled'}>↓</button><button data-a="stopEdit" data-id="${s.id}">✏️</button><button data-a="stopDel" data-id="${s.id}">🗑️</button></div>` : ''}</article>
+    ${ed ? `<div class="acts"><button data-a="up" aria-label="Move stop up" data-i="${i}" ${i ? '' : 'disabled'}>↑</button><button data-a="dn" aria-label="Move stop down" data-i="${i}" ${i < T.stops.length - 1 ? '' : 'disabled'}>↓</button><button data-a="stopEdit" aria-label="Edit stop" data-id="${s.id}">✏️</button><button data-a="stopDel" aria-label="Delete stop" data-id="${s.id}">🗑️</button></div>` : ''}</article>
     ${sugPanel(s, ed)}
     ${i < T.stops.length - 1 ? `<div class="leg">${ed ? `<select data-a="mode" data-id="${s.id}">${Object.entries(MODE).map(([k, v]) => `<option value="${k}" ${s.mode === k ? 'selected' : ''}>${v}</option>`).join('')}</select><button class="mini" data-a="stopAdd" data-i="${i + 1}">＋ stop here</button>` : `<span>${MODE[s.mode]}</span>`}${legTxt(s, T.stops[i + 1])}</div>` : ''}`).join(''),
 
@@ -293,7 +305,7 @@ const views = {
   balances: () => { const n = T.stats.net, mx = Math.max(1, ...Object.values(n).map(Math.abs)); return `<div class="card"><h3>Running balances</h3>${T.members.map(m => `<div class="bal"><span>${esc(m.name)}</span><div class="track"><i class="${n[m.id] < 0 ? 'neg' : 'pos'}" style="width:${Math.abs(n[m.id]) / mx * 100}%"></i></div><b class="${n[m.id] < 0 ? 'neg' : 'pos'}">${n[m.id] === 0 ? 'settled' : (n[m.id] > 0 ? 'gets ' : 'owes ') + fmt(Math.abs(n[m.id]))}</b></div>`).join('')}</div>${pays(T.closed ? 'Settlement plan' : 'If everyone settled today')}`; },
 
   members: ed => `<div class="card"><h3>Invite</h3><p>Join code <b>${T.code}</b></p><button class="btn ghost" data-a="share">🔗 Copy invite link</button></div>
-    <div class="card"><h3>People</h3>${T.members.map(m => `<div class="pay"><span><b>${esc(m.name)}</b> ${m.role === 'admin' ? '<span class="pill">Admin</span>' : ''}<br><small>Joined ${m.joined}${m.left ? ' · left ' + m.left : ''}</small></span>
+    <div class="card"><h3>People</h3>${T.members.map(m => `<div class="pay"><span><b>${esc(m.name)}</b> ${m.role === 'admin' ? '<span class="pill">Admin</span>' : ''}<br><small>Joined ${m.joined}${m.joinedAt ? ' (' + new Date(m.joinedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ')' : ''}${m.left ? ' · left ' + m.left : ''}</small></span>
     ${isAdm() && !T.closed ? (m.left ? `<button class="mini" data-a="rejoin" data-id="${m.id}">Re-activate</button>` : `<button class="mini" data-a="leave" data-id="${m.id}">Mark left</button>`) : ''}</div>`).join('')}</div>
     ${isAdm() ? (T.closed ? '<button class="btn ghost" data-a="reopen">Re-open trip</button>' : '<button class="btn" data-a="closeTrip">🏁 Close trip &amp; settle</button>') : ''}`,
 
@@ -312,9 +324,8 @@ function render() {
   if (!T) return; const m = me(), ed = !!m && !T.closed;
   $('#app').innerHTML = `<section class="card thead"><div><h1>${esc(T.name)} ${T.closed ? '<span class="pill">Closed</span>' : ''} ${live ? '<span class="pill">● Live</span>' : ''}</h1><p class="mut">${esc(T.origin)} → ${esc(T.destination)} · ${T.start} to ${T.end} · ${T.currency}${T.country ? ' · 🌍 ' + esc(T.country) : ''}</p></div><button class="btn ghost" data-a="share">🔗 ${T.code}</button></section>
   ${m || T.closed ? '' : '<form class="card" id="joinMe"><b>You are not a member of this trip yet.</b><p class="mut">Join using your TripSplit account to add expenses and edit the route.</p><button class="btn">Join this trip</button></form>'}
-  <nav class="tabs">${Object.entries({ route: '🗺️ Route', map: '📍 Map', expenses: '💸 Expenses', balances: '⚖️ Balances', members: '👥 People', summary: '📊 Summary' }).map(([k, v]) => `<button data-tab="${k}" class="${tab === k ? 'on' : ''}">${v}</button>`).join('')}</nav>
+  <nav class="tabs">${Object.entries({ route: '🗺️ Route', expenses: '💸 Expenses', balances: '⚖️ Balances', members: '👥 People', summary: '📊 Summary' }).map(([k, v]) => `<button data-tab="${k}" aria-current="${tab === k}" class="${tab === k ? 'on' : ''}">${v}</button>`).join('')}</nav>
   <section>${views[tab](ed)}</section>`;
-  if (tab === 'map') drawMap(); else if (MAP) { MAP.remove(); MAP = null; }
 }
 
 function stopDlg(id, idx) {
@@ -391,5 +402,6 @@ document.addEventListener('submit', async e => {
     }
   } catch { if (bf) busy(f, false); }
 });
+startBg();
 (async()=>{ if(AUTH){try{const j=await api('/auth/me',{},true);USER=j.user;}catch{AUTH='';localStorage.removeItem('ts_auth');}} route(); })();
 </script></body></html>
