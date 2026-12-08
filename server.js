@@ -126,7 +126,7 @@ app.post('/api/trips', auth, W(async (req, res) => {
   if (og) so.geo = og; if (dg) sd.geo = dg;
   let code; do code = crypto.randomBytes(3).toString('hex').toUpperCase(); while (await trips.findOne({ _id: code }, { projection: { _id: 1 } }));
   const d = day(b), m = { ...mkMember(req.user.name, 'admin', d > b.start ? d : b.start), userId: String(req.user._id) };
-  await trips.insertOne({ _id: code, code, name: str(b.name, 80), origin: str(b.origin, 80), destination: str(b.destination, 80), start: b.start, end: b.end, currency: str(b.currency, 5) || 'INR', closed: false, rev: 1, members: [m], stops: [so, sd], expenses: [] });
+  await trips.insertOne({ _id: code, code, name: str(b.name, 80), country: str(b.country, 60), origin: str(b.origin, 80), destination: str(b.destination, 80), start: b.start, end: b.end, currency: str(b.currency, 5) || 'INR', closed: false, rev: 1, members: [m], stops: [so, sd], expenses: [] });
   res.json({ code, member: { id: m.id, token: m.token } });
 }));
 
@@ -239,10 +239,10 @@ const SIGHT = /temple|fort|palace|museum|lake|garden|market|beach|park|monument|
 const jget = async url => { const r = await fetch(url, { headers: { 'User-Agent': 'TripSplit/1.0 (hackathon project)' }, signal: AbortSignal.timeout(6000) }); if (!r.ok) throw new Error('upstream ' + r.status); return r.json(); };
 app.get('/api/suggest', auth, W(async (req, res) => {
   const q = str(req.query.place, 80); if (q.length < 2) throw err('Place name required');
-  const key = q.toLowerCase(), hit = sugCache.get(key);
+  const country = str(req.query.country, 60), key = (q + '|' + country).toLowerCase(), hit = sugCache.get(key);
   if (hit && Date.now() - hit.t < 864e5) return res.json(hit.data);
   try {
-    const g = await geocode(q);
+    const g = (country && await geocode(q + ', ' + country)) || await geocode(q);
     if (!g) return res.json({ places: [], note: `Couldn't find "${q}" on the map.` });
     const w = await jget(`https://en.wikipedia.org/w/api.php?action=query&format=json&generator=geosearch&ggscoord=${g.lat}%7C${g.lon}&ggsradius=10000&ggslimit=20&prop=extracts&exintro=1&explaintext=1&exsentences=1&exlimit=max`);
     const all = Object.values((w.query && w.query.pages) || {}).sort((a, b) => a.index - b.index).map(p => ({ title: p.title, blurb: str(p.extract, 160), url: 'https://en.wikipedia.org/?curid=' + p.pageid }));
