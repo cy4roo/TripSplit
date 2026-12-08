@@ -6,7 +6,9 @@ app.use(express.static(path.join(__dirname, 'public')));
 
 let trips, users; // MongoDB collections
 // Each save bumps `rev` so clients can detect changes.
-const save = async t => { t.rev = (t.rev || 0) + 1; await trips.replaceOne({ _id: t.code }, t); };
+const sse = new Map(); // trip code -> open live connections (server-sent events)
+const notify = t => { for (const r of sse.get(t.code) || []) r.write(`data: ${t.rev}\n\n`); };
+const save = async t => { t.rev = (t.rev || 0) + 1; await trips.replaceOne({ _id: t.code }, t); notify(t); };
 const W = f => (req, res, next) => f(req, res, next).catch(next); // forwards async errors to the error handler
 
 const uid = () => crypto.randomBytes(5).toString('hex');
@@ -132,6 +134,15 @@ app.post('/api/trips', auth, W(async (req, res) => {
 
 // Per-trip queue: requests for the same trip run one at a time (load -> change -> save), so simultaneous edits never overwrite each other.
 const locks = new Map();
+// Live updates. Registered BEFORE the per-trip queue below so an open connection never blocks edits.
+app.get('/api/trips/:code/events', (req, res) => {
+  const code = req.params.code.toUpperCase();
+  res.set({ 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
+  res.flushHeaders(); res.write('retry: 3000\n\n');
+  if (!sse.has(code)) sse.set(code, new Set()); sse.get(code).add(res);
+  const ping = setInterval(() => res.write(': ping\n\n'), 25000); // keeps the connection open through proxies
+  req.on('close', () => { clearInterval(ping); const set = sse.get(code); if (set) { set.delete(res); if (!set.size) sse.delete(code); } });
+});
 app.use('/api/trips/:code', async (req, res, next) => {
   const code = req.params.code.toUpperCase(), prev = locks.get(code) || Promise.resolve();
   let release; const mine = new Promise(r => release = r), chain = prev.then(() => mine);
@@ -184,8 +195,8 @@ app.delete('/api/trips/:code/stops/:sid', auth, W(async (req, res) => {
   t.stops = t.stops.filter(s => s.id !== req.params.sid); await save(t); res.json(view(t));
 }));
 
-app.post('/api/trips/:code/expenses', auth, W(async (req, res) => {
-  const m = need(req), t = req.t, b = req.body, amount = Math.round(Number(b.amount) * 100);
+function parseExpense(t, m, b) {
+  const amount = Math.round(Number(b.amount) * 100);
   if (!str(b.title) || !(amount > 0)) throw err('Title and a positive amount are required');
   if (!CATS.includes(b.category)) throw err('Pick a category');
   if (!isDate(b.date)) throw err('Valid date required');
@@ -197,13 +208,23 @@ app.post('/api/trips/:code/expenses', auth, W(async (req, res) => {
     // Late-joiner / early-leaver rule: only the admin (or a pre-booked cost with an explicit list) may include them.
     if (!elig(p, b.date) && !fixed && !(m.role === 'admin' && b.force)) throw err(`${p.name} was not on the trip on ${b.date}. Only an admin can include them.`);
   }
-  const e = { id: uid(), title: str(b.title, 80), amount, category: b.category, date: b.date, paidBy: payer.id, splitType: b.splitType === 'exact' ? 'exact' : 'equal', participants: ids, fixed, by: m.id, created: Date.now() };
+  const e = { title: str(b.title, 80), amount, category: b.category, date: b.date, paidBy: payer.id, splitType: b.splitType === 'exact' ? 'exact' : 'equal', participants: ids, fixed };
   if (e.splitType === 'exact') {
     e.shares = {}; let sum = 0;
     for (const id of ids) { const v = Math.round(Number(b.shares && b.shares[id] || 0) * 100); if (v < 0) throw err('Negative share'); e.shares[id] = v; sum += v; }
     if (sum !== amount) throw err(`Exact amounts add up to ${sum / 100} but the expense is ${amount / 100}`);
   }
-  t.expenses.push(e); await save(t); res.json(view(t));
+  return e;
+}
+app.post('/api/trips/:code/expenses', auth, W(async (req, res) => {
+  const m = need(req), t = req.t; t.expenses.push({ id: uid(), by: m.id, created: Date.now(), ...parseExpense(t, m, req.body) });
+  await save(t); res.json(view(t));
+}));
+app.put('/api/trips/:code/expenses/:eid', auth, W(async (req, res) => {
+  const m = need(req), t = req.t, old = t.expenses.find(x => x.id === req.params.eid); if (!old) throw err('Expense not found', 404);
+  if (m.role !== 'admin' && old.by !== m.id) throw err('Only the creator or an admin can edit this', 403);
+  const e = parseExpense(t, m, req.body); delete old.shares; Object.assign(old, e); // id, creator and created time are kept
+  await save(t); res.json(view(t));
 }));
 app.delete('/api/trips/:code/expenses/:eid', auth, W(async (req, res) => {
   const m = need(req), e = req.t.expenses.find(x => x.id === req.params.eid); if (!e) throw err('Expense not found', 404);
@@ -256,6 +277,13 @@ app.get('/api/suggest', auth, W(async (req, res) => {
 app.use((e, req, res, next) => { if (!e.status) console.error(e); res.status(e.status || 500).json({ error: e.status ? e.message : 'Server error, please try again' }); });
 
 // ---- pre-filled demo trip (the PDF's Rajasthan scenario), created once if missing --------
+const DEMO_GEO = { Delhi: [28.6139, 77.209], Jaipur: [26.9124, 75.7873], Ajmer: [26.4499, 74.6399], Pushkar: [26.4899, 74.5511], Udaipur: [24.5854, 73.7125] };
+async function fixDemoGeo() {
+  const t = await trips.findOne({ _id: 'DEMO01' }); if (!t) return; let ch = false;
+  if (!t.country) { t.country = 'India'; ch = true; }
+  for (const st of t.stops) if (!st.geo && DEMO_GEO[st.name]) { st.geo = { lat: DEMO_GEO[st.name][0], lon: DEMO_GEO[st.name][1], label: st.name, country: 'India' }; ch = true; }
+  if (ch) await save(t);
+}
 async function seedDemo() {
   if (await trips.findOne({ _id: 'DEMO01' }, { projection: { _id: 1 } })) return;
   const A = mkMember('Aman', 'admin', '2026-12-01'), R = mkMember('Riya', 'member', '2026-12-01'), K = mkMember('Karan', 'member', '2026-12-01'), N = mkMember('Neha', 'member', '2026-12-04');
@@ -277,6 +305,6 @@ async function seedDemo() {
   trips = database.collection('trips'); users = database.collection('users');
   await users.createIndex({ email: 1 }, { unique: true });
   await trips.createIndex({ 'members.userId': 1 });
-  await seedDemo();
+  await seedDemo(); await fixDemoGeo();
   app.listen(process.env.PORT || 3000, () => console.log('TripSplit running'));
 })().catch(e => { console.error('Startup failed:', e.message); process.exit(1); });
