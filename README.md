@@ -597,7 +597,6 @@ TripSplit/
 
 The following limitations are present in the current version:
 
-- Expenses cannot currently be edited. Users must delete an expense and add it again.
 - Place validation depends on OpenStreetMap data. Some obscure locations may not be recognized.
 - If the map service is unavailable, place validation is skipped rather than blocking the application.
 - The globe uses relatively low-detail country shapes, making very small countries and islands harder to select.
