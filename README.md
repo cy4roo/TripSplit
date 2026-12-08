@@ -618,7 +618,7 @@ Developed independently during the one-day GDG IIT Patna × Hack2Skill Prompt Wa
 
 ## Screenshots
 
-The following screenshots showcase the major sections of TripSplit. Replace the image paths below with the corresponding screenshots in the `screenshots/` directory.
+The following screenshots showcase the major sections of TripSplit. 
 
 ### 1. Globe Home Page
 
