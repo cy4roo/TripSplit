@@ -322,7 +322,7 @@ function rng() { const o = new Set(Object.keys(T.stats.day)); for (let d = new D
 
 function render() {
   if (!T) return; const m = me(), ed = !!m && !T.closed;
-  $('#app').innerHTML = `<section class="card thead"><div><h1>${esc(T.name)} ${T.closed ? '<span class="pill">Closed</span>' : ''} ${live ? '<span class="pill">● Live</span>' : ''}</h1><p class="mut">${esc(T.origin)} → ${esc(T.destination)} · ${T.start} to ${T.end} · ${T.currency}${T.country ? ' · 🌍 ' + esc(T.country) : ''}</p></div><button class="btn ghost" data-a="share">🔗 ${T.code}</button></section>
+  $('#app').innerHTML = `<p><a href="#/trips" class="mut">← Back to my trips</a></p><section class="card thead"><div><h1>${esc(T.name)} ${T.closed ? '<span class="pill">Closed</span>' : ''} ${live ? '<span class="pill">● Live</span>' : ''}</h1><p class="mut">${esc(T.origin)} → ${esc(T.destination)} · ${T.start} to ${T.end} · ${T.currency}${T.country ? ' · 🌍 ' + esc(T.country) : ''}</p></div><button class="btn ghost" data-a="share">🔗 ${T.code}</button></section>
   ${m || T.closed ? '' : '<form class="card" id="joinMe"><b>You are not a member of this trip yet.</b><p class="mut">Join using your TripSplit account to add expenses and edit the route.</p><button class="btn">Join this trip</button></form>'}
   <nav class="tabs">${Object.entries({ route: '🗺️ Route', expenses: '💸 Expenses', balances: '⚖️ Balances', members: '👥 People', summary: '📊 Summary' }).map(([k, v]) => `<button data-tab="${k}" aria-current="${tab === k}" class="${tab === k ? 'on' : ''}">${v}</button>`).join('')}</nav>
   <section>${views[tab](ed)}</section>`;
