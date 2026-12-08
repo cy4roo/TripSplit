@@ -48,6 +48,7 @@ body.home .hn{display:inline-block}.pm{display:block}
 @media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 .gsr{position:absolute;top:12px;left:50%;transform:translateX(-50%);width:min(340px,86%);z-index:3}.gsr input{width:100%;margin:0;padding:11px 16px;border-radius:99px;border:1px solid #777;background:#000c;color:#fff;font:inherit}.gsr input::placeholder{color:#aaa}
 #gl{list-style:none;margin:6px 0 0;padding:4px;background:#000e;border:1px solid #555;border-radius:14px;color:#fff}#gl li{padding:9px 12px;border-radius:10px;cursor:pointer}#gl li.on,#gl li:hover{background:#ffffff2e}
+.warn{color:var(--bad);font-weight:600}.leg{flex-wrap:wrap}
 .fab{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:4;box-shadow:0 4px 14px #0004;background:var(--acc);color:var(--on-acc)}
 .bal{display:grid;grid-template-columns:90px 1fr 110px;gap:8px;align-items:center;margin:8px 0}.track{background:var(--bg);height:10px;border-radius:9px;overflow:hidden}.track i{display:block;height:100%;border-radius:9px}
 .pos{color:var(--ok)}.neg{color:var(--bad)}i.pos{background:var(--ok)}i.neg{background:var(--bad)}.bal b{text-align:right;font-size:13px}
@@ -69,7 +70,7 @@ dialog{border:0;border-radius:var(--r);padding:16px;width:min(480px,94vw);backgr
 <script>
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const MODE = { car: '🚗 Car / Cab', bus: '🚌 Bus', train: '🚆 Train', flight: '✈️ Flight', bike: '🏍️ Bike', walk: '🚶 Walk' };
+const MODE = { car: '🚗 Car / Cab', bus: '🚌 Bus', train: '🚆 Train', flight: '✈️ Flight', bike: '🏍️ Bike', walk: '🚶 Walk', ferry: '⛴️ Ferry' };
 const CAT = { stay: '🏨 Stay', food: '🍜 Food', transport: '🚕 Transport', activities: '🎟️ Activities', shopping: '🛍️ Shopping', other: '📦 Other' };
 let S = JSON.parse(localStorage.getItem('ts') || '{}'), code = '', T = null, tab = 'route', pend = false;
 let AUTH = localStorage.getItem('ts_auth') || '', USER = null, homeTab = 'trips', myTrips = [];
@@ -143,6 +144,7 @@ let authTab='login';
 function startBg() {
   const cv = document.createElement('canvas'); cv.id = 'bg'; cv.setAttribute('aria-hidden', 'true'); document.body.prepend(cv);
   loadWorld().then(world => {
+    initLand(world);
     const ctx = cv.getContext('2d'), land = topojson.feature(world, world.objects.land), borders = topojson.mesh(world, world.objects.countries, (a, b) => a !== b);
     const proj = d3.geoOrthographic().clipAngle(90).precision(.7), path = d3.geoPath(proj, ctx), grat = d3.geoGraticule10();
     let W = 0, H = 0, rot = 40, last = 0;
@@ -171,11 +173,60 @@ const openLive = c => {
   ES.onerror = () => { live = false; };
 };
 // ---------- Travel-time estimates and route map ----------
-const SPD = { car: [55, 1.3], bus: [45, 1.35], train: [55, 1.25], flight: [750, 1], bike: [40, 1.3], walk: [5, 1.2] }; // [km/h, road factor]
+const NAME = { car: 'Car', bus: 'Bus', train: 'Train', flight: 'Flight', bike: 'Bike', walk: 'Walking', ferry: 'Ferry' };
+const LANDMODES = ['car', 'bus', 'train', 'bike', 'walk'];
+// Which landmass is a stop on? Uses the low-detail world map already loaded for the globe. -1 = an island the map is too coarse to show.
+let landPolys = null; const landCache = new Map();
+function initLand(world) {
+  if (landPolys) return; const land = topojson.feature(world, world.objects.land); landPolys = [];
+  for (const f of (land.features || [land])) { const g = f.geometry || f; (g.type === 'MultiPolygon' ? g.coordinates : [g.coordinates]).forEach(c => landPolys.push({ type: 'Polygon', coordinates: c })); }
+  if (T && tab === 'route') render();
+}
+function landId(g) {
+  const k = g.lat + ',' + g.lon; if (landCache.has(k)) return landCache.get(k);
+  const p = [g.lon, g.lat]; let id = landPolys.findIndex(poly => d3.geoContains(poly, p));
+  if (id < 0) { let best = .03; landPolys.forEach((poly, i) => { for (const pt of poly.coordinates[0]) { const d = d3.geoDistance(p, pt); if (d < best) { best = d; id = i; } } }); } // coastal points the coarse map misses: nearest landmass within ~190 km
+  landCache.set(k, id); return id;
+}
+function sameLand(a, b) { // true / false, or null when we can't tell
+  if (!landPolys || !a.geo || !b.geo) return null;
+  const ia = landId(a.geo), ib = landId(b.geo);
+  if (ia === ib && ia >= 0) return true;
+  if (ia < 0 && ib < 0) return hav(a.geo, b.geo) < 150; // two tiny islands: one landmass only if close together
+  return false;
+}
+// Only impossible combinations are blocked: no driving across the sea, no ferry between places joined by land.
+const legRule = (a, b, mode) => {
+  const same = sameLand(a, b);
+  if (same === false && LANDMODES.includes(mode)) return `${NAME[mode]} isn't possible across the sea. Try a flight or ferry.`;
+  if (same === true && mode === 'ferry') return "These places are on the same landmass, so a ferry doesn't fit. Try car, bus or train.";
+  return '';
+};
 const hav = (a, b) => { const r = x => x * Math.PI / 180, q = Math.sin(r(b.lat - a.lat) / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(r(b.lon - a.lon) / 2) ** 2; return 12742 * Math.asin(Math.sqrt(q)); };
-const legInfo = (a, b, mode) => { const [v, f] = SPD[mode] || SPD.car, km = hav(a.geo, b.geo) * f; return { km, h: km / v + (mode === 'flight' ? 2.5 : 0) }; };
+// Estimates: straight-line distance x a route factor, then an average speed that depends on the distance, plus fixed time for airports, boarding and rest breaks.
+const legInfo = (a, b, mode) => {
+  const d = hav(a.geo, b.geo), road = d * (d < 50 ? 1.4 : d < 300 ? 1.3 : 1.25); let km, h;
+  switch (mode) {
+    case 'flight': km = d * 1.05; h = km / 800 + .5 + 2; break;                                   // cruise + taxi/climb + airport time
+    case 'ferry': km = d * 1.15; h = km / 30 + 1; break;                                          // ~16 knots + boarding
+    case 'train': km = d * 1.2; h = km / (km < 200 ? 50 : km < 800 ? 65 : 80); break;
+    case 'bus': km = road; h = km / (km < 100 ? 35 : km < 400 ? 50 : 60); h += Math.floor(h / 4) * .5; break;   // 30-min stop every 4 h
+    case 'bike': km = road; h = km / (km < 100 ? 40 : 50); h += Math.floor(h / 3) * .25; break;
+    case 'walk': km = d * 1.3; h = km / 5; break;
+    default: km = road; h = km / (km < 100 ? 45 : km < 400 ? 60 : 70); h += Math.floor(h / 3) * .25;           // car: 15-min break every 3 h
+  }
+  return { km, h };
+};
 const fmtH = h => { const m = Math.round(h * 60), d = Math.floor(m / 1440), hh = Math.floor(m % 1440 / 60), mm = m % 60; return ((d ? d + ' d ' : '') + (hh ? hh + ' h' : '') + (!d && mm ? ' ' + mm + ' min' : '')).trim() || '< 1 min'; };
-const legTxt = (a, b) => { if (!a.geo || !b.geo) return ''; const l = legInfo(a, b, a.mode); return `<small class="mut"> ≈ ${Math.round(l.km)} km · ~${fmtH(l.h)}</small>`; };
+const legTxt = (a, b) => {
+  if (!a.geo || !b.geo) return ''; const l = legInfo(a, b, a.mode), bad = legRule(a, b, a.mode);
+  return `<small class="mut"> ≈ ${Math.round(l.km)} km · ~${fmtH(l.h)}</small>` + (bad ? `<small class="warn"> ⚠ ${bad}</small>` : '');
+};
+function routeTotal() {
+  let km = 0, h = 0, n = 0;
+  T.stops.slice(0, -1).forEach((s, i) => { const b = T.stops[i + 1]; if (s.geo && b.geo) { const l = legInfo(s, b, s.mode); km += l.km; h += l.h; n++; } });
+  return n ? `<p class="mut">Total ≈ <b>${Math.round(km)} km</b> · ~<b>${fmtH(h)}</b> of travel <small>(estimate)</small></p>` : '';
+}
 
 // ---------- Landing page: pausable orbiting globe (d3 orthographic on canvas) ----------
 const RM = matchMedia('(prefers-reduced-motion: reduce)').matches; // respect the "reduce motion" setting
@@ -301,12 +352,12 @@ async function suggest(id) {
   SUG[id] = { open: true, data, q: s.name }; if (T) render();
 }
 const views = {
-  route: ed => (ed ? '<button class="btn" data-a="stopAdd">＋ Add stop</button>' : '') + T.stops.map((s, i) => `
+  route: ed => (ed ? '<button class="btn" data-a="stopAdd">＋ Add stop</button>' : '') + routeTotal() + T.stops.map((s, i) => `
     <article class="card stop"><div class="num">${i + 1}</div><div class="grow"><h3>${esc(s.name)} <small>${i === 0 ? 'Origin' : i === T.stops.length - 1 ? 'Destination' : 'Stop'}</small></h3>
     <p class="mut">${[s.arrive && 'Arrive ' + s.arrive.replace('T', ' '), s.depart && 'Depart ' + s.depart.replace('T', ' '), s.stay && 'Stay ' + s.stay].filter(Boolean).join(' · ') || 'No timings yet'}</p>${s.notes ? `<p style="white-space:pre-line">${esc(s.notes)}</p>` : ''}<button class="mini" data-a="sugg" data-id="${s.id}">💡 Places to visit</button></div>
     ${ed ? `<div class="acts"><button data-a="up" aria-label="Move stop up" data-i="${i}" ${i ? '' : 'disabled'}>↑</button><button data-a="dn" aria-label="Move stop down" data-i="${i}" ${i < T.stops.length - 1 ? '' : 'disabled'}>↓</button><button data-a="stopEdit" aria-label="Edit stop" data-id="${s.id}">✏️</button><button data-a="stopDel" aria-label="Delete stop" data-id="${s.id}">🗑️</button></div>` : ''}</article>
     ${sugPanel(s, ed)}
-    ${i < T.stops.length - 1 ? `<div class="leg">${ed ? `<select data-a="mode" data-id="${s.id}">${Object.entries(MODE).map(([k, v]) => `<option value="${k}" ${s.mode === k ? 'selected' : ''}>${v}</option>`).join('')}</select><button class="mini" data-a="stopAdd" data-i="${i + 1}">＋ stop here</button>` : `<span>${MODE[s.mode]}</span>`}${legTxt(s, T.stops[i + 1])}</div>` : ''}`).join(''),
+    ${i < T.stops.length - 1 ? `<div class="leg">${ed ? `<select data-a="mode" data-id="${s.id}">${Object.entries(MODE).map(([k, v]) => `<option value="${k}" ${s.mode === k ? 'selected' : ''} ${s.mode !== k && legRule(s, T.stops[i + 1], k) ? 'disabled' : ''}>${v}</option>`).join('')}</select><button class="mini" data-a="stopAdd" data-i="${i + 1}">＋ stop here</button>` : `<span>${MODE[s.mode]}</span>`}${legTxt(s, T.stops[i + 1])}</div>` : ''}`).join(''),
 
   expenses: ed => (ed ? '<button class="btn fab" data-a="expAdd">＋ Add expense</button>' : '') + (T.expenses.length ? [...T.expenses].sort((a, b) => b.date.localeCompare(a.date) || b.created - a.created).map(e => `
     <article class="card exp"><div class="ico">${CAT[e.category].split(' ')[0]}</div><div class="grow"><b>${esc(e.title)}</b>${e.fixed ? ' <span class="pill">pre-booked</span>' : ''}
