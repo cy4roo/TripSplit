@@ -4,7 +4,8 @@
   "description": "Collaborative group trip planner with multi-stop routes and smart expense settlement",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "test": "node --test"
   },
   "engines": {
     "node": ">=18"
